@@ -99,6 +99,7 @@ const paraTransacao = (l: Linha): Transacao => ({
   contaFixaId: nulo(l.conta_fixa_id),
   pessoa: nulo(l.pessoa),
   assinatura: l.assinatura === true,
+  notaMercado: l.nota_mercado === true,
   codigoPagamento: nulo(l.codigo_pagamento),
   anexoNome: nulo(l.anexo_nome),
   anexoCaminho: nulo(l.anexo_caminho),
@@ -417,6 +418,7 @@ const linhaDeTransacao = (t: Omit<Transacao, 'id'> & { id?: string }): Linha => 
     conta_fixa_id: t.contaFixaId,
     pessoa: t.pessoa,
     assinatura: t.assinatura,
+    nota_mercado: t.notaMercado ?? false,
     codigo_pagamento: t.codigoPagamento ?? null,
     anexo_nome: t.anexoNome ?? null,
     anexo_caminho: t.anexoCaminho ?? null,
@@ -441,6 +443,7 @@ export const atualizarTransacao = (id: string, t: Partial<Omit<Transacao, 'id'>>
   if (t.dataPagamento !== undefined) linha.data_pagamento = t.dataPagamento;
   if (t.pessoa !== undefined) linha.pessoa = t.pessoa;
   if (t.assinatura !== undefined) linha.assinatura = t.assinatura;
+  if (t.notaMercado !== undefined) linha.nota_mercado = t.notaMercado;
   if (t.codigoPagamento !== undefined) linha.codigo_pagamento = t.codigoPagamento;
   if (t.anexoNome !== undefined) linha.anexo_nome = t.anexoNome;
   if (t.anexoCaminho !== undefined) linha.anexo_caminho = t.anexoCaminho;

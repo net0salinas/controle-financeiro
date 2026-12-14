@@ -8,6 +8,7 @@ import {
   salvarMetaReserva
 } from '@/lib/repos';
 import { formatarData, hojeISO, mesDe, moeda, paraNumero } from '@/lib/formato';
+import { IconeExcluir } from './icones';
 import type { DadosApp } from '@/lib/useDados';
 
 type Props = { dados: DadosApp };
@@ -248,9 +249,17 @@ export default function ReservaView({ dados }: Props) {
                   <td>{m.descricao || '—'}</td>
                   <td className="num">{moeda(m.valor)}</td>
                   <td className="acoes">
-                    <button className="texto perigo" onClick={() => void remover(m.id)}>
-                      Excluir
-                    </button>
+                    <div className="acoes-col">
+                      <button
+                        type="button"
+                        className="icone-btn perigo"
+                        title="Excluir movimento"
+                        aria-label="Excluir movimento"
+                        onClick={() => void remover(m.id)}
+                      >
+                        <IconeExcluir />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

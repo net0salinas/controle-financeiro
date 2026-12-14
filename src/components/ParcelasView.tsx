@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { atualizarTransacao } from '@/lib/repos';
+import { IconeConcluir } from './icones';
 import { formatarData, formatarDataCurta, hojeISO, moeda } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 import type { Transacao } from '@/lib/tipos';
@@ -207,8 +208,14 @@ export default function ParcelasView({ dados }: { dados: DadosApp }) {
                             {l.status === 'pago' ? 'Pago' : 'Pendente'}
                           </span>
                           {l.status !== 'pago' ? (
-                            <button type="button" className="texto" onClick={() => void pagar(l)}>
-                              marcar pago
+                            <button
+                              type="button"
+                              className="icone-btn pagamento"
+                              title="Marcar como pago"
+                              aria-label="Marcar como pago"
+                              onClick={() => void pagar(l)}
+                            >
+                              <IconeConcluir />
                             </button>
                           ) : (
                             <span />

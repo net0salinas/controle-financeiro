@@ -14,6 +14,7 @@ import {
 } from '@/lib/repos';
 import { contarAnexosPendentes, enviarAnexosPendentes } from '@/lib/anexos';
 import { copiarTexto } from '@/lib/clipboard';
+import { IconeExcluir } from './icones';
 import { lerConfig, limparConfig } from '@/lib/supabase';
 import type { Conta } from '@/lib/tipos';
 import type { DadosApp } from '@/lib/useDados';
@@ -229,8 +230,14 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
                         {m.papel === 'dono' ? 'Dono' : 'Membro'}
                       </span>
                       {souDono && m.usuarioId !== conta.id ? (
-                        <button className="texto perigo" onClick={() => void removerPessoa(m.usuarioId)}>
-                          remover
+                        <button
+                          type="button"
+                          className="icone-btn perigo pequeno"
+                          title="Remover da casa"
+                          aria-label="Remover da casa"
+                          onClick={() => void removerPessoa(m.usuarioId)}
+                        >
+                          <IconeExcluir tamanho={14} />
                         </button>
                       ) : null}
                     </div>

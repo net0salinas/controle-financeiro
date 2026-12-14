@@ -10,6 +10,7 @@ import {
 } from '@/lib/calculos';
 import { formatarData, formatarDataCurta, hojeISO, mesAtual, moeda, nomeMes } from '@/lib/formato';
 import SeletorMes from './SeletorMes';
+import { IconeRecibo } from './icones';
 import type { DadosApp } from '@/lib/useDados';
 
 export default function PainelView({ dados }: { dados: DadosApp }) {
@@ -48,6 +49,15 @@ export default function PainelView({ dados }: { dados: DadosApp }) {
     [dados.transacoes]
   );
   const totalAtrasado = atrasados.reduce((soma, t) => soma + t.valor, 0);
+
+  const notasMercado = useMemo(
+    () =>
+      dados.transacoes.filter(
+        (t) => t.notaMercado && t.status === 'pendente' && t.data.startsWith(mes)
+      ),
+    [dados.transacoes, mes]
+  );
+  const totalNotasMercado = notasMercado.reduce((soma, t) => soma + t.valor, 0);
 
   const anos = useMemo(() => {
     const conjunto = new Set(dados.transacoes.map((t) => t.data.slice(0, 4)));
@@ -100,6 +110,18 @@ export default function PainelView({ dados }: { dados: DadosApp }) {
               </li>
             ))}
           </ul>
+        </div>
+      ) : null}
+
+      {notasMercado.length ? (
+        <div className="alerta-mercado">
+          <span className="alerta-mercado-icone">
+            <IconeRecibo tamanho={22} />
+          </span>
+          <div>
+            <b>{notasMercado.length} nota(s) do mercado a pagar</b>
+            <span>Total {moeda(totalNotasMercado)} — acerte no fim do mês.</span>
+          </div>
         </div>
       ) : null}
 

@@ -5,7 +5,7 @@ ciclo, contas fixas, entradas (salário, vale, VA) e relatórios. Feito em
 **Next.js** (export estático) com **Supabase** como banco — a mesma base serve
 para a web, para o PWA no celular e, depois, para o aplicativo desktop.
 
-- Versão: **1.13.0**
+- Versão: **1.14.0**
 - Sem bibliotecas de UI, gráficos ou formulários: só Next.js, React e o cliente
   do Supabase.
 - Funciona offline: as alterações entram em uma fila local e são enviadas quando
@@ -74,6 +74,20 @@ A lista tem filtros de **mês e ano separados**, busca, situação, cartão e pe
 além de **ordenação** por data, valor ou descrição. Cada linha pendente tem o
 botão **Registrar pagamento** (com a data do pagamento) e cada linha paga tem
 **Desmarcar**.
+
+### Mercado
+
+Para compras em que a nota fica marcada e o acerto é no fim do mês:
+
+- Cada compra vira uma **nota** (data, valor, descrição, categoria e **foto/PDF da
+  nota fiscal**), sempre pendente.
+- A tela soma **total das notas do mês**, **já pago** e **quanto falta pagar**,
+  além da maior nota.
+- **Pagar notas do mês** (ou uma nota individual) escolhe a **data** e a **forma**
+  (Pix, débito ou dinheiro); o botão **Ver nota** abre o arquivo anexado.
+- Notas de meses anteriores que ficaram em aberto aparecem em um bloco próprio.
+- As notas também aparecem em **Lançamentos** com o selo **Mercado** (para não
+  lançar a mesma compra duas vezes) e no **Painel** com o total a pagar.
 
 ### Casa e convite
 
@@ -196,9 +210,10 @@ sem conexão — nesse caso os registros entram na fila offline.
 ```
 src/
 ├── app/            layout, página e o CSS único (ui.css)
-├── components/     telas (Painel, Lançamentos, Parcelas, Assinaturas, Cartões,
-│                   Fixas, Entradas, Reserva, Relatórios, Configurações) e a
-│                   casca (AppShell); SeletorMes e ModalData são compartilhados
+├── components/     telas (Painel, Lançamentos, Mercado, Parcelas, Assinaturas,
+│                   Cartões, Fixas, Entradas, Reserva, Relatórios, Configurações)
+│                   e a casca (AppShell); SeletorMes, ModalData e icones.tsx
+│                   (SVG próprio) são compartilhados
 └── lib/
     ├── tipos.ts        tipos do domínio
     ├── formato.ts      datas, moeda e mês
@@ -218,7 +233,8 @@ public/                 manifest e ícones do app (icone.ico e PNGs de 16 a 512)
 
 - **Export estático** (`output: 'export'`): o mesmo build serve na web e dentro
   do Electron depois, sem servidor Node.
-- **Nenhuma biblioteca de UI**: CSS próprio, gráficos em barras feitos com CSS.
+- **Nenhuma biblioteca de UI**: CSS próprio, gráficos em barras feitos com CSS e
+  ícones em SVG desenhados no projeto (`components/icones.tsx`).
 - **Um único ponto de acesso a dados** (`repos.ts`): a interface nunca chama o
   Supabase direto, o que facilita trocar de banco ou adicionar sincronização.
 - **RLS no banco**: a segurança não depende do código do cliente; as regras

@@ -7,6 +7,15 @@ import SeletorMes from './SeletorMes';
 import { atualizarTransacao, excluirTransacao, novaTransacao } from '@/lib/repos';
 import { abrirAnexo, copiarLinkDoAnexo, enviarAnexo } from '@/lib/anexos';
 import { copiarTexto } from '@/lib/clipboard';
+import {
+  IconeAnexo,
+  IconeDesmarcar,
+  IconeEditar,
+  IconeExcluir,
+  IconeLink,
+  IconePagamento,
+  IconePix
+} from './icones';
 import { dataParaISO, formatarData, hojeISO, isoParaData, mesAtual, moeda, paraNumero } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 import type { FormaPagamento, Transacao } from '@/lib/tipos';
@@ -585,6 +594,7 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
                     {t.parcelaTotal ? <small className="parcela">{t.parcelaNumero}/{t.parcelaTotal}</small> : null}
                     {t.pessoa ? <small className="pessoa">{t.pessoa}</small> : null}
                     {t.assinatura ? <small className="assinatura" title="Assinatura mensal">↻</small> : null}
+                    {t.notaMercado ? <small className="selo-mercado">Mercado</small> : null}
                     {mostrarAutor && t.usuarioId && nomeDoMembro(t.usuarioId) !== (t.pessoa ?? '') ? (
                       <small className="autor" title="Quem registrou">
                         por {nomeDoMembro(t.usuarioId)}
@@ -611,17 +621,35 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
                   <td className="acoes pagamento">
                     <div className="acoes-col">
                       {t.codigoPagamento ? (
-                        <button className="texto" title="Copiar código Pix" onClick={() => void copiarPix(t)}>
-                          Copiar Pix
+                        <button
+                          type="button"
+                          className="icone-btn anexo"
+                          title="Copiar código Pix"
+                          aria-label="Copiar código Pix"
+                          onClick={() => void copiarPix(t)}
+                        >
+                          <IconePix />
                         </button>
                       ) : null}
                       {t.anexoCaminho ? (
                         <>
-                          <button className="texto" title={t.anexoNome ?? 'Abrir anexo'} onClick={() => void abrirBoleto(t)}>
-                            Boleto
+                          <button
+                            type="button"
+                            className="icone-btn anexo"
+                            title={t.anexoNome ? `Abrir anexo (${t.anexoNome})` : 'Abrir anexo'}
+                            aria-label="Abrir anexo"
+                            onClick={() => void abrirBoleto(t)}
+                          >
+                            <IconeAnexo />
                           </button>
-                          <button className="texto" title="Copiar link válido por 24h" onClick={() => void compartilhar(t)}>
-                            Link
+                          <button
+                            type="button"
+                            className="icone-btn anexo"
+                            title="Copiar link válido por 24h"
+                            aria-label="Copiar link do anexo"
+                            onClick={() => void compartilhar(t)}
+                          >
+                            <IconeLink />
                           </button>
                         </>
                       ) : null}
@@ -631,19 +659,43 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
                   <td className="acoes">
                     <div className="acoes-col">
                       {t.status === 'pendente' ? (
-                        <button className="texto" onClick={() => setPagando(t)}>
-                          Registrar pagamento
+                        <button
+                          type="button"
+                          className="icone-btn pagamento"
+                          title="Registrar pagamento"
+                          aria-label="Registrar pagamento"
+                          onClick={() => setPagando(t)}
+                        >
+                          <IconePagamento />
                         </button>
                       ) : (
-                        <button className="texto" onClick={() => void desmarcar(t)}>
-                          Desmarcar
+                        <button
+                          type="button"
+                          className="icone-btn"
+                          title="Desmarcar pagamento"
+                          aria-label="Desmarcar pagamento"
+                          onClick={() => void desmarcar(t)}
+                        >
+                          <IconeDesmarcar />
                         </button>
                       )}
-                      <button className="texto" onClick={() => editar(t)}>
-                        Editar
+                      <button
+                        type="button"
+                        className="icone-btn"
+                        title="Editar"
+                        aria-label="Editar lançamento"
+                        onClick={() => editar(t)}
+                      >
+                        <IconeEditar />
                       </button>
-                      <button className="texto perigo" onClick={() => void remover(t)}>
-                        Excluir
+                      <button
+                        type="button"
+                        className="icone-btn perigo"
+                        title="Excluir"
+                        aria-label="Excluir lançamento"
+                        onClick={() => void remover(t)}
+                      >
+                        <IconeExcluir />
                       </button>
                     </div>
                   </td>

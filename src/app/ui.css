@@ -341,12 +341,49 @@ h1, h2, h3, p { margin: 0; }
 .autor { margin-left: 6px; color: #7c8a9c; font-size: 10px; }
 .pago-em { display: block; color: var(--muted); font-size: 10px; margin-top: 2px; }
 .nota.sucesso { color: var(--verde); }
-.tabela td.acoes button + button { margin-left: 8px; }
+.tabela td.acoes > button + button { margin-left: 8px; }
 .acoes-col {
-  display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center;
-  gap: 1px 10px; max-width: 200px; margin-left: auto;
+  display: flex; flex-wrap: nowrap; justify-content: flex-end; align-items: center;
+  gap: 6px; margin-left: auto;
 }
-.acoes-col button { padding: 1px 0; }
+.icone-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 30px; padding: 0; border-radius: 8px;
+  border: 1px solid transparent; background: #f2f6fc; color: #46586f;
+  cursor: pointer; flex: none;
+}
+.icone-btn:hover { background: #e6eef9; color: var(--marinho); }
+.icone-btn.pagamento { background: #e9f7f0; color: var(--verde); }
+.icone-btn.pagamento:hover { background: #d5efe3; }
+.icone-btn.perigo { color: var(--vermelho); }
+.icone-btn.perigo:hover { background: #fbe9ec; }
+.icone-btn.anexo { color: var(--azul); }
+.icone-btn.anexo:hover { background: #e7effc; }
+.icone-btn.pequeno { width: 24px; height: 24px; border-radius: 6px; vertical-align: middle; margin-left: 8px; }
+.icone-btn:disabled { opacity: .45; cursor: default; }
+.alerta-mercado ul {
+  list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: 1; min-width: 240px;
+}
+.alerta-mercado li {
+  display: flex; justify-content: space-between; align-items: center; gap: 10px;
+  font-size: 12px; color: #8a6a2a;
+}
+.alerta-mercado li b { font-size: 13px; color: #7c5a12; }
+.selo-mercado {
+  margin-left: 6px; background: #fff4dd; color: var(--amarelo); border-radius: 6px;
+  padding: 1px 6px; font-size: 10px; font-weight: 700;
+}
+.alerta-mercado {
+  display: flex; align-items: center; gap: 12px;
+  border: 1px solid #f1d9a8; background: #fff9ec; border-radius: 12px; padding: 12px 16px;
+}
+.alerta-mercado-icone {
+  display: grid; place-items: center; width: 38px; height: 38px; flex: none;
+  border-radius: 10px; background: #fdf0d2; color: var(--amarelo);
+}
+.alerta-mercado b { display: block; font-size: 14px; color: #7c5a12; }
+.alerta-mercado span { font-size: 12px; color: #8a6a2a; }
+.alerta-mercado > div span { display: block; }
 .bloco-convite {
   display: flex; justify-content: space-between; gap: 12px; align-items: center; flex-wrap: wrap;
   background: #f7f9fc; border: 1px dashed #c6d5ee; border-radius: 10px;

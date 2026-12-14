@@ -9,21 +9,26 @@ type Props = {
   rotulo: string;
   inicial: string;
   textoConfirmar: string;
-  onConfirmar: (data: string) => Promise<void>;
+  formas?: { valor: string; rotulo: string }[];
+  formaInicial?: string;
+  onConfirmar: (data: string, forma?: string) => Promise<void>;
   onFechar: () => void;
 };
 
-// Janela simples para escolher uma data (registrar pagamento/recebimento).
+// Janela simples para escolher data (e, quando preciso, a forma de pagamento).
 export default function ModalData({
   titulo,
   descricao,
   rotulo,
   inicial,
   textoConfirmar,
+  formas,
+  formaInicial,
   onConfirmar,
   onFechar
 }: Props) {
   const [data, setData] = useState(inicial);
+  const [forma, setForma] = useState(formaInicial ?? formas?.[0]?.valor ?? '');
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
 
@@ -33,7 +38,7 @@ export default function ModalData({
     setSalvando(true);
     setErro('');
     try {
-      await onConfirmar(data);
+      await onConfirmar(data, formas ? forma : undefined);
     } catch (falha) {
       setErro(falha instanceof Error ? falha.message : String(falha));
     } finally {
@@ -50,6 +55,18 @@ export default function ModalData({
           <span>{rotulo}</span>
           <input type="date" value={data} onChange={(e) => setData(e.target.value)} autoFocus />
         </label>
+        {formas ? (
+          <label className="campo">
+            <span>Forma de pagamento</span>
+            <select value={forma} onChange={(e) => setForma(e.target.value)}>
+              {formas.map((f) => (
+                <option key={f.valor} value={f.valor}>
+                  {f.rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         {erro ? <p className="erro">{erro}</p> : null}
         <div className="acoes-form">
           <button className="primario" type="submit" disabled={salvando}>

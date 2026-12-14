@@ -122,6 +122,7 @@ create table if not exists public.transacoes (
   conta_fixa_id     uuid references public.contas_fixas (id) on delete set null,
   pessoa            text,
   assinatura        boolean not null default false,
+  nota_mercado      boolean not null default false,
   codigo_pagamento  text,
   anexo_nome        text,
   anexo_caminho     text,
@@ -176,6 +177,7 @@ alter table public.reserva_config     add column if not exists casa_id uuid refe
 -- Novas colunas de pagamento e anexo.
 alter table public.transacoes add column if not exists pessoa text;
 alter table public.transacoes add column if not exists assinatura boolean not null default false;
+alter table public.transacoes add column if not exists nota_mercado boolean not null default false;
 alter table public.transacoes add column if not exists data_pagamento date;
 alter table public.transacoes add column if not exists codigo_pagamento text;
 alter table public.transacoes add column if not exists anexo_nome text;

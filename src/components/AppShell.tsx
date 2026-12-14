@@ -4,6 +4,7 @@ import { useState } from 'react';
 import CartoesView from './CartoesView';
 import ConfigView from './ConfigView';
 import FixasView from './FixasView';
+import MercadoView from './MercadoView';
 import PainelView from './PainelView';
 import ParcelasView from './ParcelasView';
 import ReceitasView from './ReceitasView';
@@ -17,6 +18,7 @@ import type { Conta } from '@/lib/tipos';
 type Pagina =
   | 'painel'
   | 'lancamentos'
+  | 'mercado'
   | 'parcelas'
   | 'assinaturas'
   | 'cartoes'
@@ -29,6 +31,7 @@ type Pagina =
 const MENU: { chave: Pagina; rotulo: string; icone: string }[] = [
   { chave: 'painel', rotulo: 'Painel', icone: '▦' },
   { chave: 'lancamentos', rotulo: 'Lançamentos', icone: '◎' },
+  { chave: 'mercado', rotulo: 'Mercado', icone: '▥' },
   { chave: 'parcelas', rotulo: 'Parcelas', icone: '▧' },
   { chave: 'assinaturas', rotulo: 'Assinaturas', icone: '↻' },
   { chave: 'cartoes', rotulo: 'Cartões', icone: '▭' },
@@ -42,6 +45,7 @@ const MENU: { chave: Pagina; rotulo: string; icone: string }[] = [
 const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   painel: { titulo: 'Painel', subtitulo: 'Visão do mês, vencimentos e gastos por categoria.' },
   lancamentos: { titulo: 'Lançamentos', subtitulo: 'Registre e acompanhe as saídas do dia a dia.' },
+  mercado: { titulo: 'Mercado', subtitulo: 'Some as notas do mês e acerte no fim do mês.' },
   parcelas: { titulo: 'Parcelas', subtitulo: 'Quanto ainda falta em cada compra parcelada.' },
   assinaturas: { titulo: 'Assinaturas', subtitulo: 'Serviços mensais e o peso deles no orçamento.' },
   cartoes: { titulo: 'Cartões', subtitulo: 'Fatura atual, compras do ciclo e próximas faturas.' },
@@ -134,6 +138,7 @@ export default function AppShell({ conta, onSair }: Props) {
 
         {pagina === 'painel' ? <PainelView dados={dados} /> : null}
         {pagina === 'lancamentos' ? <TransacoesView dados={dados} /> : null}
+        {pagina === 'mercado' ? <MercadoView dados={dados} /> : null}
         {pagina === 'parcelas' ? <ParcelasView dados={dados} /> : null}
         {pagina === 'assinaturas' ? <AssinaturasView dados={dados} /> : null}
         {pagina === 'cartoes' ? <CartoesView dados={dados} /> : null}

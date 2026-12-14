@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { atualizarTransacao } from '@/lib/repos';
+import { IconeExcluir } from './icones';
 import { formatarData, mesDe, moeda } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 
@@ -120,9 +121,17 @@ export default function AssinaturasView({ dados }: { dados: DadosApp }) {
                   <td>{formatarData(a.data)}</td>
                   <td className="num">{moeda(a.valor)}</td>
                   <td className="acoes">
-                    <button className="texto" onClick={() => void marcar(a.id, false)}>
-                      Remover
-                    </button>
+                    <div className="acoes-col">
+                      <button
+                        type="button"
+                        className="icone-btn perigo"
+                        title="Remover assinatura"
+                        aria-label="Remover assinatura"
+                        onClick={() => void marcar(a.id, false)}
+                      >
+                        <IconeExcluir />
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))}

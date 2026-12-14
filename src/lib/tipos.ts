@@ -51,6 +51,7 @@ export type Transacao = {
   contaFixaId: string | null;
   pessoa: string | null;
   assinatura: boolean;
+  notaMercado?: boolean;
   codigoPagamento?: string | null;
   anexoNome?: string | null;
   anexoCaminho?: string | null;

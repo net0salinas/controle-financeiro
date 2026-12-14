@@ -4,6 +4,7 @@ import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import ModalData from './ModalData';
 import SeletorMes from './SeletorMes';
+import { IconeDesmarcar, IconePagamento } from './icones';
 import { atualizarReceita, novaReceita } from '@/lib/repos';
 import { formatarData, hojeISO, mesAtual, mesDe, moeda, nomeMes, paraNumero } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
@@ -159,15 +160,29 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
                   </td>
                   <td className="num">{moeda(r.valor)}</td>
                   <td className="acoes">
-                    {r.dataRecebida ? (
-                      <button className="texto" onClick={() => void desmarcar(r)}>
-                        Desmarcar
-                      </button>
-                    ) : (
-                      <button className="texto" onClick={() => setRecebendo(r)}>
-                        Registrar recebimento
-                      </button>
-                    )}
+                    <div className="acoes-col">
+                      {r.dataRecebida ? (
+                        <button
+                          type="button"
+                          className="icone-btn"
+                          title="Desmarcar recebimento"
+                          aria-label="Desmarcar recebimento"
+                          onClick={() => void desmarcar(r)}
+                        >
+                          <IconeDesmarcar />
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="icone-btn pagamento"
+                          title="Registrar recebimento"
+                          aria-label="Registrar recebimento"
+                          onClick={() => setRecebendo(r)}
+                        >
+                          <IconePagamento />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}
