@@ -158,7 +158,7 @@ src/
     ├── repos.ts        acesso aos dados (único ponto que fala com o banco)
     └── useDados.ts     estado, cache e sincronização
 supabase/schema.sql     banco (tabelas, RLS, categorias padrão)
-public/                 manifest e ícone do PWA
+public/                 manifest e ícones do app (icone.ico e PNGs de 16 a 512)
 ```
 
 ## Decisões técnicas

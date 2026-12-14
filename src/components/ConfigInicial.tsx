@@ -27,7 +27,8 @@ export default function ConfigInicial({ onPronto }: Props) {
   return (
     <div className="tela-centrada">
       <div className="cartao-centrado">
-        <span className="marca">CONTROLE FINANCEIRO</span>
+        <img src="/icone-256.png" alt="Valdas — Controle Financeiro" className="logo-tela" />
+        <span className="marca">VALDAS · CONTROLE FINANCEIRO</span>
         <h1>Conectar à nuvem</h1>
         <p className="sub">
           Informe os dados do projeto Supabase. Eles ficam salvos apenas neste aparelho e podem ser

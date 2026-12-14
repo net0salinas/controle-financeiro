@@ -29,7 +29,8 @@ export default function LoginScreen({ onEntrar, aviso }: Props) {
   return (
     <div className="tela-centrada">
       <form className="cartao-centrado" onSubmit={enviar}>
-        <span className="marca">CONTROLE FINANCEIRO</span>
+        <img src="/icone-256.png" alt="Valdas — Controle Financeiro" className="logo-tela" />
+        <span className="marca">VALDAS · CONTROLE FINANCEIRO</span>
         <h1>Entrar</h1>
         <p className="sub">Use o e-mail e a senha da sua conta.</p>
 

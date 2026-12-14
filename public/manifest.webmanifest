@@ -1,6 +1,6 @@
 {
-  "name": "Controle Financeiro",
-  "short_name": "Financeiro",
+  "name": "Valdas — Controle Financeiro",
+  "short_name": "Valdas",
   "description": "Controle financeiro pessoal — cartões, contas fixas, entradas e gastos.",
   "lang": "pt-BR",
   "start_url": "/",
@@ -11,10 +11,22 @@
   "theme_color": "#0b2a50",
   "icons": [
     {
-      "src": "/icone.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any maskable"
+      "src": "/icone-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-256.png",
+      "sizes": "256x256",
+      "type": "image/png",
+      "purpose": "any"
+    },
+    {
+      "src": "/icone-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
     }
   ]
 }

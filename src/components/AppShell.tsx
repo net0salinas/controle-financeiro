@@ -69,10 +69,10 @@ export default function AppShell({ conta, onSair }: Props) {
     <div className="app">
       <aside className={menuAberto ? 'menu aberto' : 'menu'}>
         <div className="marca-app">
-          <span className="logo">CF</span>
+          <img src="/icone-128.png" alt="" className="logo-app" />
           <div>
-            <strong>Controle Financeiro</strong>
-            <small>Pessoal</small>
+            <strong>Valdas</strong>
+            <small>Controle financeiro</small>
           </div>
         </div>
 
