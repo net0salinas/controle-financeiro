@@ -275,6 +275,8 @@ automática** pelo GitHub Releases.
   de trabalho e no menu Iniciar.
 - Sem certificado de assinatura, o Windows SmartScreen pode avisar na primeira
   execução (“Mais informações → Executar assim mesmo”).
+- Instalador publicado em
+  **github.com/net0salinas/controle-financeiro/releases/latest**.
 
 ### Gerar o instalador
 

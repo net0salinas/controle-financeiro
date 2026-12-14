@@ -33,11 +33,13 @@ if (!fs.existsSync(arquivo)) {
 let texto = fs.readFileSync(arquivo, 'utf8');
 
 if (texto.includes(marcador)) {
-  // Já tem o retry: garante o ambiente completo.
-  if (!texto.includes(chamadaCorrigida)) {
-    texto = texto.split(chamadaOriginal).join(chamadaCorrigida);
-    fs.writeFileSync(arquivo, texto, 'utf8');
-  }
+  // Já tem o retry: garante o ambiente completo e o retry incondicional.
+  texto = texto
+    .split(chamadaOriginal)
+    .join(chamadaCorrigida)
+    .replace("if (erro.code !== 'EPERM' || tentativa >= 6) throw erro;", 'if (tentativa >= 8) throw erro;')
+    .replace('setTimeout(resolve, 2000)', 'setTimeout(resolve, 1500)');
+  fs.writeFileSync(arquivo, texto, 'utf8');
   console.log('[valdas] ajuste do electron-builder já aplicado.');
   process.exit(0);
 }
@@ -54,8 +56,8 @@ const bloco = `${marcador}
                     break;
                 }
                 catch (erro) {
-                    if (erro.code !== 'EPERM' || tentativa >= 6) throw erro;
-                    await new Promise((resolve) => setTimeout(resolve, 2000));
+                    if (tentativa >= 8) throw erro;
+                    await new Promise((resolve) => setTimeout(resolve, 1500));
                 }
             }`;
 
