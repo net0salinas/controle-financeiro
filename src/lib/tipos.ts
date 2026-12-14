@@ -75,7 +75,29 @@ export type ContaFixa = {
   atualizadoEm?: string;
 };
 
-export type Tabela = 'categorias' | 'cartoes' | 'transacoes' | 'receitas' | 'contas_fixas';
+export type MovimentoReserva = {
+  id: string;
+  data: string;
+  tipo: 'entrada' | 'saida';
+  valor: number;
+  descricao: string | null;
+  criadoEm?: string;
+  atualizadoEm?: string;
+};
+
+export type Reserva = {
+  meta: number;
+  movimentos: MovimentoReserva[];
+};
+
+export type Tabela =
+  | 'categorias'
+  | 'cartoes'
+  | 'transacoes'
+  | 'receitas'
+  | 'contas_fixas'
+  | 'reserva_movimentos'
+  | 'reserva_config';
 
 export type Acao = 'insert' | 'update' | 'delete';
 

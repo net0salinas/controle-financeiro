@@ -79,6 +79,33 @@ mês** cria as transações pendentes do mês, sem duplicar as que já existem
 Salário, VA, vale e outros. Cada entrada tem data prevista e data recebida; o
 painel usa a recebida quando existe.
 
+### Reserva de emergência
+
+Seção própria, separada do fluxo do mês:
+
+- **Aportes e retiradas** com data, valor e descrição — a lista mostra o
+  histórico e permite excluir.
+- **Meta** editável, com sugestão automática de **6 vezes a média de gastos**
+  dos últimos meses.
+- Indicadores: saldo da reserva, percentual da meta, quanto falta e o **aporte
+  médio**, com estimativa de meses para atingir a meta.
+
+### Importar a planilha
+
+Em **Configurações → Importar planilha**, escolha o `.xlsx` do modelo antigo. O
+aplicativo:
+
+- lê as abas mensais, a fatura do cartão (bloco "CARTÃO ...") e as entradas das
+  colunas H/I;
+- usa o **mês da aba** e o dia da célula (algumas abas têm datas defasadas);
+- reconhece parcelas pelo texto ("4/12") e agrupa;
+- reaproveita categorias e cartões existentes (compara pelo nome);
+- gera **códigos fixos por linha**: reimportar o mesmo arquivo não duplica
+  nada.
+
+O leitor de `.xlsx` é próprio, sem bibliotecas (ZIP + XML), e também funciona
+sem conexão — nesse caso os registros entram na fila offline.
+
 ### Fila offline
 
 - Toda gravação tenta a nuvem. Sem internet, entra na fila local
@@ -101,6 +128,8 @@ src/
     ├── calculos.ts     ciclo de fatura, resumo do mês, vencimentos
     ├── supabase.ts     cliente e configuração
     ├── fila.ts         fila offline
+    ├── xlsx.ts         leitor de .xlsx sem dependências
+    ├── importar.ts     conversão da planilha antiga
     ├── repos.ts        acesso aos dados (único ponto que fala com o banco)
     └── useDados.ts     estado, cache e sincronização
 supabase/schema.sql     banco (tabelas, RLS, categorias padrão)
@@ -118,11 +147,10 @@ public/                 manifest e ícone do PWA
 
 ## Próximas fases
 
-1. **Importação da planilha 2026** (XLSX) para trazer o histórico.
-2. **Desktop (Electron)**: empacotar o `out/` com instalador NSIS, ícone na
+1. **Desktop (Electron)**: empacotar o `out/` com instalador NSIS, ícone na
    bandeja e alertas de vencimento.
-3. **PWA**: publicar e permitir "instalar" no celular, com lançamento rápido.
-4. **Notificações** de vencimento e comparativos anuais.
+2. **PWA**: publicar e permitir "instalar" no celular, com lançamento rápido.
+3. **Notificações** de vencimento e comparativos anuais.
 
 ## Licença
 

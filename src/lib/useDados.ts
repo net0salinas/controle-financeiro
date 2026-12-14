@@ -8,7 +8,8 @@ const VAZIO: ConjuntoDados = {
   cartoes: [],
   transacoes: [],
   receitas: [],
-  fixas: []
+  fixas: [],
+  reserva: { meta: 0, movimentos: [] }
 };
 
 export function useDados(ativo: boolean) {

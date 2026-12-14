@@ -168,6 +168,54 @@ create trigger cf_ao_criar_usuario
   after insert on auth.users
   for each row execute function public.cf_criar_categorias_padrao();
 
+-- 7. Reserva de emergência ------------------------------------------------
+create table if not exists public.reserva_movimentos (
+  id             uuid primary key default gen_random_uuid(),
+  usuario_id     uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  data           date not null,
+  tipo           text not null check (tipo in ('entrada', 'saida')),
+  valor          numeric(12, 2) not null check (valor > 0),
+  descricao      text,
+  criado_em      timestamptz not null default now(),
+  atualizado_em  timestamptz not null default now()
+);
+create index if not exists reserva_movimentos_usuario_data_idx
+  on public.reserva_movimentos (usuario_id, data desc);
+
+-- Uma linha por usuário (id = auth.uid()).
+create table if not exists public.reserva_config (
+  id             uuid primary key references auth.users (id) on delete cascade,
+  meta           numeric(12, 2) not null default 0,
+  atualizado_em  timestamptz not null default now()
+);
+
+do $$
+declare
+  tabela text;
+begin
+  foreach tabela in array array['reserva_movimentos', 'reserva_config']
+  loop
+    execute format('drop trigger if exists cf_atualiza_%s on public.%I', tabela, tabela);
+    execute format(
+      'create trigger cf_atualiza_%s before update on public.%I for each row execute function public.cf_tocar_atualizado_em()',
+      tabela, tabela
+    );
+    execute format('alter table public.%I enable row level security', tabela);
+    execute format('drop policy if exists cf_%s_dono on public.%I', tabela, tabela);
+  end loop;
+end;
+$$;
+
+create policy cf_reserva_movimentos_dono on public.reserva_movimentos
+  for all to authenticated
+  using (usuario_id = auth.uid()) with check (usuario_id = auth.uid());
+create policy cf_reserva_config_dono on public.reserva_config
+  for all to authenticated
+  using (id = auth.uid()) with check (id = auth.uid());
+
+grant select, insert, update, delete on public.reserva_movimentos to authenticated;
+grant select, insert, update, delete on public.reserva_config to authenticated;
+
 -- ===========================================================================
 -- Depois de rodar: crie seu usuário em Authentication > Users e entre no app.
 -- ===========================================================================

@@ -7,11 +7,12 @@ import FixasView from './FixasView';
 import PainelView from './PainelView';
 import ReceitasView from './ReceitasView';
 import RelatoriosView from './RelatoriosView';
+import ReservaView from './ReservaView';
 import TransacoesView from './TransacoesView';
 import { useDados } from '@/lib/useDados';
 import type { Conta } from '@/lib/tipos';
 
-type Pagina = 'painel' | 'lancamentos' | 'cartoes' | 'fixas' | 'receitas' | 'relatorios' | 'config';
+type Pagina = 'painel' | 'lancamentos' | 'cartoes' | 'fixas' | 'receitas' | 'reserva' | 'relatorios' | 'config';
 
 const MENU: { chave: Pagina; rotulo: string; icone: string }[] = [
   { chave: 'painel', rotulo: 'Painel', icone: '▦' },
@@ -19,6 +20,7 @@ const MENU: { chave: Pagina; rotulo: string; icone: string }[] = [
   { chave: 'cartoes', rotulo: 'Cartões', icone: '▭' },
   { chave: 'fixas', rotulo: 'Contas fixas', icone: '⌂' },
   { chave: 'receitas', rotulo: 'Entradas', icone: '↑' },
+  { chave: 'reserva', rotulo: 'Reserva', icone: '◆' },
   { chave: 'relatorios', rotulo: 'Relatórios', icone: '▤' },
   { chave: 'config', rotulo: 'Configurações', icone: '⚙' }
 ];
@@ -29,6 +31,7 @@ const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   cartoes: { titulo: 'Cartões', subtitulo: 'Fatura atual, compras do ciclo e próximas faturas.' },
   fixas: { titulo: 'Contas fixas', subtitulo: 'Aluguel, condomínio, faculdade e contas recorrentes.' },
   receitas: { titulo: 'Entradas', subtitulo: 'Salário, vale, VA e outros recebimentos.' },
+  reserva: { titulo: 'Reserva de emergência', subtitulo: 'Aportes, retiradas e evolução da meta.' },
   relatorios: { titulo: 'Relatórios', subtitulo: 'Comparativo por categoria e evolução do ano.' },
   config: { titulo: 'Configurações', subtitulo: 'Conta, exportação de dados e conexão.' }
 };
@@ -113,6 +116,7 @@ export default function AppShell({ conta, onSair }: Props) {
         {pagina === 'cartoes' ? <CartoesView dados={dados} /> : null}
         {pagina === 'fixas' ? <FixasView dados={dados} /> : null}
         {pagina === 'receitas' ? <ReceitasView dados={dados} /> : null}
+        {pagina === 'reserva' ? <ReservaView dados={dados} contaId={conta.id} /> : null}
         {pagina === 'relatorios' ? <RelatoriosView dados={dados} /> : null}
         {pagina === 'config' ? <ConfigView conta={conta} dados={dados} onSair={onSair} /> : null}
       </main>

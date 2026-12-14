@@ -222,6 +222,12 @@ h1, h2, h3, p { margin: 0; }
 }
 .categoria-chip i { width: 9px; height: 9px; border-radius: 50%; display: block; }
 
+/* --- reserva --- */
+.progresso-meta { display: flex; align-items: center; gap: 12px; margin: 4px 0 16px; }
+.progresso-trilho { flex: 1; height: 14px; background: #edf2f7; border-radius: 20px; overflow: hidden; }
+.progresso-barra { height: 100%; border-radius: 20px; background: linear-gradient(90deg, #159765, #4fc194); transition: width .3s ease; }
+.progresso-meta span { font-size: 12px; color: var(--muted); white-space: nowrap; }
+
 /* --- celular --- */
 @media (max-width: 980px) {
   .menu {

@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import type { FormEvent } from 'react';
+import ImportarPlanilha from './ImportarPlanilha';
 import { novaCategoria, sincronizar } from '@/lib/repos';
 import { lerConfig, limparConfig } from '@/lib/supabase';
 import type { Conta } from '@/lib/tipos';
@@ -121,6 +122,8 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
           </div>
         </article>
       </div>
+
+      <ImportarPlanilha dados={dados} />
 
       <article className="painel">
         <div className="painel-cabecalho">

@@ -8,7 +8,9 @@ import type {
   Categoria,
   ContaFixa,
   FormaPagamento,
+  MovimentoReserva,
   Receita,
+  Reserva,
   StatusTransacao,
   Tabela,
   Transacao
@@ -112,6 +114,14 @@ const paraFixa = (l: Linha): ContaFixa => ({
   ativo: l.ativo !== false
 });
 
+const paraMovimento = (l: Linha): MovimentoReserva => ({
+  id: txt(l.id),
+  data: txt(l.data).slice(0, 10),
+  tipo: l.tipo === 'saida' ? 'saida' : 'entrada',
+  valor: num(l.valor),
+  descricao: nulo(l.descricao)
+});
+
 // --- leitura ----------------------------------------------------------------
 
 export type ConjuntoDados = {
@@ -120,6 +130,7 @@ export type ConjuntoDados = {
   transacoes: Transacao[];
   receitas: Receita[];
   fixas: ContaFixa[];
+  reserva: Reserva;
 };
 
 const mapear = (bruto: {
@@ -128,12 +139,18 @@ const mapear = (bruto: {
   transacoes: Linha[];
   receitas: Linha[];
   fixas: Linha[];
+  reservaMovimentos: Linha[];
+  reservaConfig: Linha[];
 }): ConjuntoDados => ({
   categorias: bruto.categorias.map(paraCategoria),
   cartoes: bruto.cartoes.map(paraCartao),
   transacoes: bruto.transacoes.map(paraTransacao),
   receitas: bruto.receitas.map(paraReceita),
-  fixas: bruto.fixas.map(paraFixa)
+  fixas: bruto.fixas.map(paraFixa),
+  reserva: {
+    meta: bruto.reservaConfig.length ? num(bruto.reservaConfig[0].meta) : 0,
+    movimentos: bruto.reservaMovimentos.map(paraMovimento)
+  }
 });
 
 export function carregarDoCache(): ConjuntoDados {
@@ -142,21 +159,25 @@ export function carregarDoCache(): ConjuntoDados {
     cartoes: lerCache('cartoes'),
     transacoes: lerCache('transacoes'),
     receitas: lerCache('receitas'),
-    fixas: lerCache('contas_fixas')
+    fixas: lerCache('contas_fixas'),
+    reservaMovimentos: lerCache('reserva_movimentos'),
+    reservaConfig: lerCache('reserva_config')
   });
 }
 
 export async function carregarTudo(): Promise<ConjuntoDados> {
   const cliente = obterCliente();
   const consulta = (tabela: Tabela) => cliente.from(tabela).select('*').order('criado_em', { ascending: true });
-  const [categorias, cartoes, transacoes, receitas, fixas] = await Promise.all([
+  const [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig] = await Promise.all([
     consulta('categorias'),
     consulta('cartoes'),
     cliente.from('transacoes').select('*').order('data', { ascending: false }),
     cliente.from('receitas').select('*').order('data_prevista', { ascending: false }),
-    consulta('contas_fixas')
+    consulta('contas_fixas'),
+    cliente.from('reserva_movimentos').select('*').order('data', { ascending: false }),
+    cliente.from('reserva_config').select('*').limit(1)
   ]);
-  for (const resultado of [categorias, cartoes, transacoes, receitas, fixas]) {
+  for (const resultado of [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig]) {
     if (resultado.error) throw new Error(resultado.error.message);
   }
   const bruto = {
@@ -164,13 +185,17 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
     cartoes: (cartoes.data || []) as Linha[],
     transacoes: (transacoes.data || []) as Linha[],
     receitas: (receitas.data || []) as Linha[],
-    fixas: (fixas.data || []) as Linha[]
+    fixas: (fixas.data || []) as Linha[],
+    reservaMovimentos: (reservaMovimentos.data || []) as Linha[],
+    reservaConfig: (reservaConfig.data || []) as Linha[]
   };
   gravarCache('categorias', bruto.categorias);
   gravarCache('cartoes', bruto.cartoes);
   gravarCache('transacoes', bruto.transacoes);
   gravarCache('receitas', bruto.receitas);
   gravarCache('contas_fixas', bruto.fixas);
+  gravarCache('reserva_movimentos', bruto.reservaMovimentos);
+  gravarCache('reserva_config', bruto.reservaConfig);
   return mapear(bruto);
 }
 
@@ -183,6 +208,24 @@ function semRede(erro: unknown): boolean {
 }
 
 export type ResultadoGravacao = { offline: boolean };
+
+export async function gravarMuitos(tabela: Tabela, linhas: Linha[]): Promise<ResultadoGravacao> {
+  if (!linhas.length) return { offline: false };
+  try {
+    const cliente = obterCliente();
+    const { error } = await cliente.from(tabela).upsert(linhas, { onConflict: 'id' });
+    if (error) throw error;
+    for (const linha of linhas) aplicarNoCache(tabela, 'insert', linha);
+    return { offline: false };
+  } catch (erro) {
+    if (!semRede(erro)) throw erro;
+    for (const linha of linhas) {
+      enfileirar(tabela, 'insert', linha);
+      aplicarNoCache(tabela, 'insert', linha);
+    }
+    return { offline: true };
+  }
+}
 
 export async function gravar(tabela: Tabela, acao: Acao, dados: Linha): Promise<ResultadoGravacao> {
   try {
@@ -343,3 +386,20 @@ export const atualizarCartao = (id: string, dados: Partial<Omit<Cartao, 'id'>>) 
   if (dados.ativo !== undefined) linha.ativo = dados.ativo;
   return gravar('cartoes', 'update', linha);
 };
+
+// --- reserva de emergência -------------------------------------------------
+
+export const novoMovimentoReserva = (m: Omit<MovimentoReserva, 'id'>) =>
+  gravar('reserva_movimentos', 'insert', {
+    id: crypto.randomUUID(),
+    data: m.data,
+    tipo: m.tipo,
+    valor: m.valor,
+    descricao: m.descricao
+  });
+
+export const excluirMovimentoReserva = (id: string) =>
+  gravar('reserva_movimentos', 'delete', { id });
+
+export const salvarMetaReserva = (usuarioId: string, meta: number) =>
+  gravar('reserva_config', 'insert', { id: usuarioId, meta });
