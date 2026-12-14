@@ -93,6 +93,8 @@ const paraTransacao = (l: Linha): Transacao => ({
   parcelaTotal: l.parcela_total === null || l.parcela_total === undefined ? null : num(l.parcela_total),
   grupoParcela: nulo(l.grupo_parcela),
   contaFixaId: nulo(l.conta_fixa_id),
+  pessoa: nulo(l.pessoa),
+  assinatura: l.assinatura === true,
   observacoes: nulo(l.observacoes)
 });
 
@@ -336,6 +338,8 @@ const linhaDeTransacao = (t: Omit<Transacao, 'id'> & { id?: string }): Linha => 
   parcela_total: t.parcelaTotal,
   grupo_parcela: t.grupoParcela,
   conta_fixa_id: t.contaFixaId,
+  pessoa: t.pessoa,
+  assinatura: t.assinatura,
   observacoes: t.observacoes
 });
 
@@ -350,6 +354,8 @@ export const atualizarTransacao = (id: string, t: Partial<Omit<Transacao, 'id'>>
   if (t.forma !== undefined) linha.forma = t.forma;
   if (t.cartaoId !== undefined) linha.cartao_id = t.cartaoId;
   if (t.status !== undefined) linha.status = t.status;
+  if (t.pessoa !== undefined) linha.pessoa = t.pessoa;
+  if (t.assinatura !== undefined) linha.assinatura = t.assinatura;
   if (t.observacoes !== undefined) linha.observacoes = t.observacoes;
   return gravar('transacoes', 'update', linha);
 };

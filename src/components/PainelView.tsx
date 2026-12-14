@@ -8,7 +8,7 @@ import {
   resumoDoMes,
   rotuloDias
 } from '@/lib/calculos';
-import { formatarDataCurta, mesAtual, moeda, nomeMes } from '@/lib/formato';
+import { formatarData, formatarDataCurta, hojeISO, mesAtual, moeda, nomeMes } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 
 export default function PainelView({ dados }: { dados: DadosApp }) {
@@ -42,6 +42,12 @@ export default function PainelView({ dados }: { dados: DadosApp }) {
 
   const maior = categorias[0]?.valor || 1;
 
+  const atrasados = useMemo(
+    () => dados.transacoes.filter((t) => t.status === 'pendente' && t.data < hojeISO()),
+    [dados.transacoes]
+  );
+  const totalAtrasado = atrasados.reduce((soma, t) => soma + t.valor, 0);
+
   return (
     <section className="pagina">
       <div className="filtro-linha">
@@ -73,6 +79,24 @@ export default function PainelView({ dados }: { dados: DadosApp }) {
           <span>{faturas.length} cartão(ões) com fatura</span>
         </article>
       </div>
+
+      {atrasados.length ? (
+        <div className="alerta-atraso">
+          <div>
+            <b>{atrasados.length} lançamento(s) em atraso</b>
+            <span>Total {moeda(totalAtrasado)}. Regularize para não gerar juros.</span>
+          </div>
+          <ul>
+            {atrasados.slice(0, 4).map((t) => (
+              <li key={t.id}>
+                <span>{t.descricao}</span>
+                <b>{moeda(t.valor)}</b>
+                <small>{formatarData(t.data)}</small>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <div className="grade-2">
         <article className="painel">

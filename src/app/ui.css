@@ -228,6 +228,35 @@ h1, h2, h3, p { margin: 0; }
 .progresso-barra { height: 100%; border-radius: 20px; background: linear-gradient(90deg, #159765, #4fc194); transition: width .3s ease; }
 .progresso-meta span { font-size: 12px; color: var(--muted); white-space: nowrap; }
 
+/* --- atrasos, pessoas e assinaturas --- */
+.alerta-atraso {
+  border: 1px solid #f3c1c7; background: #fdf3f4; border-radius: 12px;
+  padding: 14px 16px; display: flex; gap: 22px; align-items: flex-start; flex-wrap: wrap;
+}
+.alerta-atraso > div b { display: block; color: #b42318; font-size: 14px; }
+.alerta-atraso > div span { font-size: 12px; color: #7a3b40; }
+.alerta-atraso ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; flex: 1; min-width: 280px; }
+.alerta-atraso li { display: flex; justify-content: space-between; gap: 10px; font-size: 12px; color: #7a3b40; }
+.alerta-atraso li b { color: #b42318; }
+.alerta-atraso li small { color: #a06a6f; }
+.pessoa {
+  margin-left: 6px; background: #eef3fa; color: var(--azul); border-radius: 6px;
+  padding: 1px 6px; font-size: 10px; font-weight: 700;
+}
+.assinatura { margin-left: 6px; color: #7c3aed; font-size: 12px; font-weight: 700; }
+.campo.caixa { min-width: 120px; flex: 0 0 auto; }
+.campo.caixa input { width: 20px; height: 20px; margin-top: 10px; }
+.campo.caixa small { color: var(--muted); font-size: 11px; }
+.mini-progresso { height: 8px; background: #edf2f7; border-radius: 20px; overflow: hidden; min-width: 90px; }
+.mini-progresso div { height: 100%; border-radius: 20px; background: linear-gradient(90deg, #159765, #4fc194); }
+.lista-candidatas { list-style: none; margin: 0; padding: 0; }
+.lista-candidatas li { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-top: 1px solid var(--linha); }
+.lista-candidatas li:first-child { border-top: 0; }
+.lista-candidatas b { display: block; font-size: 14px; }
+.lista-candidatas small { color: var(--muted); font-size: 11px; }
+.lista-candidatas .dir { text-align: right; }
+.lista-candidatas .dir strong { display: block; font-size: 14px; }
+
 /* --- celular --- */
 @media (max-width: 980px) {
   .menu {

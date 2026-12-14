@@ -79,6 +79,31 @@ mês** cria as transações pendentes do mês, sem duplicar as que já existem
 Salário, VA, vale e outros. Cada entrada tem data prevista e data recebida; o
 painel usa a recebida quando existe.
 
+### Parcelas
+
+A tela **Parcelas** agrupa as compras parceladas (as que têm "N parcelas" no
+lançamento): mostra quanto já foi pago, quanto falta, o total, o mês de término
+e o **compromisso mensal** — a soma do valor de uma parcela de cada grupo ainda
+ativo.
+
+### Assinaturas
+
+Serviços mensais marcados com a caixa **"Assinatura"** no lançamento. A tela
+mostra o total por mês (e por ano), a maior assinatura e a participação dela no
+total. Descrições que se repetem em meses diferentes e ainda não estão marcadas
+aparecem como **possíveis assinaturas**, com um botão para marcar.
+
+### Pessoas e atrasos
+
+- Cada lançamento pode ter uma **pessoa** (Valdir, Beatriz...). A lista de
+  lançamentos filtra por pessoa e os relatórios mostram o gasto do mês **por
+  pessoa**.
+- No **Painel**, tudo que está pendente com data no passado aparece em destaque
+  no topo (**lançamentos em atraso**), com o total e os primeiros itens.
+- Na importação, a pessoa é reconhecida pelo nome na descrição e as assinaturas
+  conhecidas (IPTV, Crunchyroll, Academia, Gamers Club, entre outras) já entram
+  marcadas.
+
 ### Reserva de emergência
 
 Seção própria, separada do fluxo do mês:

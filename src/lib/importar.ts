@@ -21,6 +21,8 @@ export type ItemImportado = {
   parcelaNumero: number | null;
   parcelaTotal: number | null;
   grupo: string | null;
+  pessoa: string | null;
+  assinatura: boolean;
   receita?: 'salario' | 'va' | 'vale' | 'outro';
 };
 
@@ -50,6 +52,21 @@ const MESES: Record<string, number> = {
 
 const semAcento = (texto: string) =>
   texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+// Pessoas que aparecem nas descrições da planilha atual. Novos nomes entram
+// depois, direto no aplicativo.
+const PESSOAS: [RegExp, string][] = [
+  [/\bvaldir\b/i, 'Valdir'],
+  [/\bbeatriz\b/i, 'Beatriz'],
+  [/\bmatheus\b/i, 'Matheus']
+];
+
+const ASSINATURAS = /\b(iptv|crunchyroll|gamers ?club|academia|netflix|spotify|prime video|disney\+?|hbo|youtube premium|globoplay|deezer)\b/i;
+
+const pessoaDe = (texto: string): string | null => {
+  for (const [padrao, nome] of PESSOAS) if (padrao.test(texto)) return nome;
+  return null;
+};
 
 const numero = (texto: string): number => {
   const limpo = String(texto ?? '').replace(/\s/g, '');
@@ -186,6 +203,8 @@ export async function prepararImportacao(abas: Aba[]): Promise<Previa> {
           parcelaNumero: null,
           parcelaTotal: null,
           grupo: null,
+          pessoa: null,
+          assinatura: false,
           receita: tipo
         });
         meses.add(competencia);
@@ -218,7 +237,11 @@ export async function prepararImportacao(abas: Aba[]): Promise<Previa> {
         grupo:
           totalParcela && totalParcela > 1
             ? await idDe(`${aba.nome}|grupo|${semAcento(base)}`)
-            : null
+            : null,
+        pessoa: pessoaDe(b),
+        assinatura:
+          ASSINATURAS.test(b) ||
+          (semAcento(c) === 'entretenimento' && !totalParcela)
       });
       meses.add(competencia);
     }
@@ -324,6 +347,8 @@ export async function executarImportacao(
         parcela_total: item.parcelaTotal,
         grupo_parcela: item.grupo,
         conta_fixa_id: null,
+        pessoa: item.pessoa,
+        assinatura: item.assinatura,
         observacoes: 'Importado da planilha'
       });
     }

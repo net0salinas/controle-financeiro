@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { porCategoria, resumoDoMes } from '@/lib/calculos';
-import { mesAtual, moeda, nomeMes, nomeMesCurto, somarMeses } from '@/lib/formato';
+import { mesAtual, mesDe, moeda, nomeMes, nomeMesCurto, somarMeses } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 
 export default function RelatoriosView({ dados }: { dados: DadosApp }) {
@@ -26,6 +26,17 @@ export default function RelatoriosView({ dados }: { dados: DadosApp }) {
   const maiorSaida = Math.max(...meses.map((m) => m.resumo.saidas), 1);
   const totalAno = meses.reduce((soma, m) => soma + m.resumo.saidas, 0);
   const resumo = resumoDoMes(dados.receitas, dados.transacoes, mes);
+
+  const porPessoa = useMemo(() => {
+    const mapa = new Map<string, number>();
+    for (const t of dados.transacoes) {
+      if (mesDe(t.data) !== mes) continue;
+      const chave = t.pessoa || 'Não informado';
+      mapa.set(chave, (mapa.get(chave) ?? 0) + t.valor);
+    }
+    return [...mapa.entries()].sort((a, b) => b[1] - a[1]);
+  }, [dados.transacoes, mes]);
+  const maiorPessoa = porPessoa[0]?.[1] || 1;
 
   return (
     <section className="pagina">
@@ -93,6 +104,29 @@ export default function RelatoriosView({ dados }: { dados: DadosApp }) {
           </div>
         </article>
       </div>
+
+      {porPessoa.length ? (
+        <article className="painel">
+          <div className="painel-cabecalho">
+            <h2>Por pessoa</h2>
+            <span className="muted">{nomeMes(mes)}</span>
+          </div>
+          <div className="barras">
+            {porPessoa.map(([nome, valor]) => (
+              <div className="barra" key={nome}>
+                <span className="barra-nome">{nome}</span>
+                <div className="barra-trilho">
+                  <div
+                    className="barra-preenchida"
+                    style={{ width: `${Math.max(4, (valor / maiorPessoa) * 100)}%` }}
+                  />
+                </div>
+                <span className="barra-valor">{moeda(valor)}</span>
+              </div>
+            ))}
+          </div>
+        </article>
+      ) : null}
 
       <article className="painel">
         <div className="painel-cabecalho">

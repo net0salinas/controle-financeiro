@@ -73,6 +73,8 @@ create table if not exists public.transacoes (
   parcela_total   integer,
   grupo_parcela   uuid,
   conta_fixa_id   uuid references public.contas_fixas (id) on delete set null,
+  pessoa          text,
+  assinatura      boolean not null default false,
   observacoes     text,
   criado_em       timestamptz not null default now(),
   atualizado_em   timestamptz not null default now()
@@ -91,6 +93,9 @@ create table if not exists public.receitas (
 );
 
 -- 3. Índices --------------------------------------------------------------
+-- 2b. Colunas novas em bancos que já existiam (seguro executar de novo).
+alter table public.transacoes add column if not exists pessoa text;
+alter table public.transacoes add column if not exists assinatura boolean not null default false;
 create index if not exists transacoes_usuario_data_idx on public.transacoes (usuario_id, data desc);
 create index if not exists transacoes_cartao_idx on public.transacoes (cartao_id);
 create index if not exists transacoes_conta_fixa_idx on public.transacoes (conta_fixa_id);

@@ -48,6 +48,8 @@ export type Transacao = {
   parcelaTotal: number | null;
   grupoParcela: string | null;
   contaFixaId: string | null;
+  pessoa: string | null;
+  assinatura: boolean;
   observacoes: string | null;
   criadoEm?: string;
   atualizadoEm?: string;

@@ -72,6 +72,8 @@ export default function FixasView({ dados }: { dados: DadosApp }) {
         parcelaTotal: null,
         grupoParcela: null,
         contaFixaId: fixa.id,
+        pessoa: null,
+        assinatura: false,
         observacoes: null
       });
       criadas += 1;

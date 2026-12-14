@@ -29,6 +29,8 @@ type Formulario = {
   cartaoId: string;
   status: 'pago' | 'pendente';
   parcelas: string;
+  pessoa: string;
+  assinatura: boolean;
   observacoes: string;
 };
 
@@ -41,6 +43,8 @@ const vazio = (): Formulario => ({
   cartaoId: '',
   status: 'pago',
   parcelas: '1',
+  pessoa: '',
+  assinatura: false,
   observacoes: ''
 });
 
@@ -49,6 +53,7 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState('');
   const [cartaoFiltro, setCartaoFiltro] = useState('');
+  const [pessoaFiltro, setPessoaFiltro] = useState('');
   const [form, setForm] = useState<Formulario>(vazio());
   const [editandoId, setEditandoId] = useState<string | null>(null);
   const [aberto, setAberto] = useState(false);
@@ -61,17 +66,26 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
     dados.categorias.find((c) => c.id === id)?.cor ?? '#94a1b1';
   const cartaoNome = (id: string | null) => dados.cartoes.find((c) => c.id === id)?.nome ?? '—';
 
+  const pessoas = useMemo(
+    () =>
+      [...new Set(dados.transacoes.map((t) => t.pessoa).filter((p): p is string => Boolean(p)))].sort(
+        (a, b) => a.localeCompare(b)
+      ),
+    [dados.transacoes]
+  );
+
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
     return dados.transacoes.filter((t) => {
       if (mes && !t.data.startsWith(mes)) return false;
       if (status && t.status !== status) return false;
       if (cartaoFiltro && t.cartaoId !== cartaoFiltro) return false;
+      if (pessoaFiltro && (t.pessoa ?? '') !== pessoaFiltro) return false;
       if (termo && !`${t.descricao} ${categoriaNome(t.categoriaId)}`.toLowerCase().includes(termo))
         return false;
       return true;
     });
-  }, [dados.transacoes, dados.categorias, mes, busca, status, cartaoFiltro]);
+  }, [dados.transacoes, dados.categorias, mes, busca, status, cartaoFiltro, pessoaFiltro]);
 
   const totalPago = lista.filter((t) => t.status === 'pago').reduce((s, t) => s + t.valor, 0);
   const totalPendente = lista.filter((t) => t.status === 'pendente').reduce((s, t) => s + t.valor, 0);
@@ -93,6 +107,8 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
       cartaoId: t.cartaoId ?? '',
       status: t.status,
       parcelas: '1',
+      pessoa: t.pessoa ?? '',
+      assinatura: t.assinatura,
       observacoes: t.observacoes ?? ''
     });
     setEditandoId(t.id);
@@ -117,6 +133,8 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
         forma: form.forma,
         cartaoId: form.forma === 'credito' ? form.cartaoId || null : null,
         status: form.status,
+        pessoa: form.pessoa.trim() || null,
+        assinatura: form.assinatura,
         observacoes: form.observacoes.trim() || null
       };
 
@@ -207,6 +225,17 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
               ))}
             </select>
           </label>
+          <label className="campo curto">
+            <span>Pessoa</span>
+            <select value={pessoaFiltro} onChange={(e) => setPessoaFiltro(e.target.value)}>
+              <option value="">Todas</option>
+              {pessoas.map((nome) => (
+                <option key={nome} value={nome}>
+                  {nome}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
         <button className="primario" onClick={abrirNovo}>
           ＋ Novo lançamento
@@ -274,6 +303,29 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
                   </option>
                 ))}
               </select>
+            </label>
+            <label className="campo curto">
+              <span>Pessoa</span>
+              <input
+                list="pessoas-conhecidas"
+                value={form.pessoa}
+                onChange={(e) => setForm({ ...form, pessoa: e.target.value })}
+                placeholder="Opcional"
+              />
+              <datalist id="pessoas-conhecidas">
+                {pessoas.map((nome) => (
+                  <option key={nome} value={nome} />
+                ))}
+              </datalist>
+            </label>
+            <label className="campo caixa">
+              <span>Assinatura</span>
+              <input
+                type="checkbox"
+                checked={form.assinatura}
+                onChange={(e) => setForm({ ...form, assinatura: e.target.checked })}
+              />
+              <small>Mensal</small>
             </label>
             {form.forma === 'credito' ? (
               <label className="campo">
@@ -364,6 +416,8 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
                   <td>
                     <b>{t.descricao}</b>
                     {t.parcelaTotal ? <small className="parcela">{t.parcelaNumero}/{t.parcelaTotal}</small> : null}
+                    {t.pessoa ? <small className="pessoa">{t.pessoa}</small> : null}
+                    {t.assinatura ? <small className="assinatura" title="Assinatura mensal">↻</small> : null}
                   </td>
                   <td>
                     <span className="ponto" style={{ background: categoriaCor(t.categoriaId) }} />
