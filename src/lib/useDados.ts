@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import { carregarDoCache, carregarTudo, sincronizar, tamanhoFila, type ConjuntoDados } from '@/lib/repos';
+import { contarAnexosPendentes, enviarAnexosPendentes } from '@/lib/anexos';
 
 const VAZIO: ConjuntoDados = {
   categorias: [],
@@ -9,7 +10,8 @@ const VAZIO: ConjuntoDados = {
   transacoes: [],
   receitas: [],
   fixas: [],
-  reserva: { meta: 0, movimentos: [] }
+  reserva: { meta: 0, movimentos: [] },
+  casa: null
 };
 
 export function useDados(ativo: boolean) {
@@ -18,6 +20,7 @@ export function useDados(ativo: boolean) {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState('');
   const [pendentes, setPendentes] = useState(0);
+  const [anexosPendentes, setAnexosPendentes] = useState(0);
   const [online, setOnline] = useState(true);
 
   const recarregar = useCallback(async () => {
@@ -30,12 +33,13 @@ export function useDados(ativo: boolean) {
       setDados(carregarDoCache());
       const mensagem = falha instanceof Error ? falha.message : String(falha);
       setErro(
-        /could not find the table|does not exist|schema cache/i.test(mensagem)
-          ? 'O banco está sem as tabelas do aplicativo. No Supabase, abra o SQL Editor e execute o arquivo supabase/schema.sql (projeto correto).'
+        /could not find the table|does not exist|schema cache|function .* does not exist/i.test(mensagem)
+          ? 'O banco está sem a estrutura do aplicativo. No Supabase, abra o SQL Editor e execute o arquivo supabase/schema.sql (projeto correto).'
           : mensagem
       );
     } finally {
       setPendentes(tamanhoFila());
+      setAnexosPendentes(contarAnexosPendentes());
       setCarregado(true);
       setCarregando(false);
     }
@@ -51,6 +55,7 @@ export function useDados(ativo: boolean) {
       setOnline(true);
       void (async () => {
         if (tamanhoFila() > 0) await sincronizar();
+        await enviarAnexosPendentes();
         await recarregar();
       })();
     };
@@ -59,9 +64,10 @@ export function useDados(ativo: boolean) {
     window.addEventListener('offline', aoCair);
 
     const relogio = window.setInterval(() => {
-      if (navigator.onLine && tamanhoFila() > 0) {
+      if (navigator.onLine && (tamanhoFila() > 0 || contarAnexosPendentes() > 0)) {
         void (async () => {
           await sincronizar();
+          await enviarAnexosPendentes();
           await recarregar();
         })();
       }
@@ -74,7 +80,7 @@ export function useDados(ativo: boolean) {
     };
   }, [ativo, recarregar]);
 
-  return { ...dados, carregado, carregando, erro, pendentes, online, recarregar };
+  return { ...dados, carregado, carregando, erro, pendentes, anexosPendentes, online, recarregar };
 }
 
 export type DadosApp = ConjuntoDados & {
@@ -82,6 +88,7 @@ export type DadosApp = ConjuntoDados & {
   carregando: boolean;
   erro: string;
   pendentes: number;
+  anexosPendentes: number;
   online: boolean;
   recarregar: () => Promise<void>;
 };

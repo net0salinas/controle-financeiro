@@ -9,6 +9,7 @@ import {
   rotuloDias
 } from '@/lib/calculos';
 import { formatarData, formatarDataCurta, hojeISO, mesAtual, moeda, nomeMes } from '@/lib/formato';
+import SeletorMes from './SeletorMes';
 import type { DadosApp } from '@/lib/useDados';
 
 export default function PainelView({ dados }: { dados: DadosApp }) {
@@ -48,13 +49,17 @@ export default function PainelView({ dados }: { dados: DadosApp }) {
   );
   const totalAtrasado = atrasados.reduce((soma, t) => soma + t.valor, 0);
 
+  const anos = useMemo(() => {
+    const conjunto = new Set(dados.transacoes.map((t) => t.data.slice(0, 4)));
+    conjunto.add(String(new Date().getFullYear()));
+    conjunto.add(mes.slice(0, 4));
+    return [...conjunto].filter(Boolean).sort().reverse();
+  }, [dados.transacoes, mes]);
+
   return (
     <section className="pagina">
       <div className="filtro-linha">
-        <label className="campo curto">
-          <span>Mês</span>
-          <input type="month" value={mes} onChange={(e) => setMes(e.target.value || mesAtual())} />
-        </label>
+        <SeletorMes mes={mes} anos={anos} onChange={setMes} />
       </div>
 
       <div className="kpis">

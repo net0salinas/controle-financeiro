@@ -5,20 +5,30 @@ ciclo, contas fixas, entradas (salário, vale, VA) e relatórios. Feito em
 **Next.js** (export estático) com **Supabase** como banco — a mesma base serve
 para a web, para o PWA no celular e, depois, para o aplicativo desktop.
 
-- Versão: **0.1.0**
+- Versão: **1.13.0**
 - Sem bibliotecas de UI, gráficos ou formulários: só Next.js, React e o cliente
   do Supabase.
 - Funciona offline: as alterações entram em uma fila local e são enviadas quando
   a conexão volta.
+- Os dados pertencem a uma **casa** (grupo familiar): cada pessoa entra com a
+  própria conta e vê os mesmos lançamentos e anexos.
 
 ## 1. Criar o banco
 
 No projeto do Supabase, abra **Database → SQL Editor**, cole o arquivo
 `supabase/schema.sql` e execute. Ele cria:
 
-- `categorias`, `cartoes`, `contas_fixas`, `transacoes`, `receitas`;
-- índices, gatilho de `atualizado_em` e RLS (cada usuário só vê o que é seu);
+- `casas` e `casas_membros` (quem participa de cada casa);
+- `categorias`, `cartoes`, `contas_fixas`, `transacoes`, `receitas`,
+  `reserva_movimentos` e `reserva_config`;
+- índices, gatilhos de `atualizado_em`, preenchimento automático da casa e RLS
+  (**só membros da casa veem os dados**);
+- o balde privado **`anexos`** no Storage, com acesso restrito à casa;
 - categorias padrão para cada novo usuário.
+
+O arquivo pode ser executado novamente: ele cria o que falta e **migra** os
+dados de versões anteriores (cada usuário existente ganha uma casa com tudo o
+que era dele).
 
 Depois crie seu usuário em **Authentication → Users** (e-mail e senha).
 
@@ -56,9 +66,42 @@ O resultado fica em `out/`.
 ### Lançamentos
 
 Um formulário único: data, descrição, valor, categoria, forma de pagamento,
-situação (pago/a pagar) e parcelas. Ao informar **N parcelas**, o aplicativo cria
-as N transações, uma por mês, vinculadas pelo mesmo grupo — e mostra `2/6` na
-lista.
+situação (pago/a pagar), pessoa e parcelas. Ao informar **N parcelas**, o
+aplicativo cria as N transações, uma por mês, vinculadas pelo mesmo grupo — e
+mostra `2/6` na lista.
+
+A lista tem filtros de **mês e ano separados**, busca, situação, cartão e pessoa,
+além de **ordenação** por data, valor ou descrição. Cada linha pendente tem o
+botão **Registrar pagamento** (com a data do pagamento) e cada linha paga tem
+**Desmarcar**.
+
+### Casa e convite
+
+Cada conta pertence a uma **casa**. Todos os membros veem e editam os mesmos
+dados — lançamentos, cartões, entradas, reserva e anexos — cada um com o próprio
+login.
+
+- Em **Configurações → Casa** fica o **código de convite**. A outra pessoa cria a
+  conta dela na tela de login (**Criar conta**), abre Configurações → Casa, digita
+  o código e passa a ver tudo. Se a confirmação de e-mail estiver ativa no
+  Supabase, ela confirma o e-mail antes de entrar (ou você cria o usuário em
+  **Authentication → Users**).
+- O dono da casa pode **gerar um novo código** (o anterior deixa de funcionar) e
+  **remover membros**.
+- Qualquer membro pode **sair da casa**; ao sair, ganha uma casa própria vazia.
+- Os lançamentos mostram **quem registrou**, quando a casa tem mais de uma pessoa.
+
+### Anexos e Pix
+
+Cada lançamento aceita:
+
+- **Código Pix / linha digitável** do boleto (texto);
+- **Anexo** em PDF ou imagem (até 15 MB).
+
+Na lista aparecem os botões **Copiar Pix**, **Boleto** (abre o arquivo) e
+**Link** (copia um link válido por 24 horas, para enviar por WhatsApp). Os
+arquivos ficam no Storage privado, na pasta da casa. Sem internet, o anexo fica
+guardado no aparelho e sobe sozinho quando a conexão volta.
 
 ### Cartões e faturas
 
@@ -77,14 +120,19 @@ mês** cria as transações pendentes do mês, sem duplicar as que já existem
 ### Entradas
 
 Salário, VA, vale e outros. Cada entrada tem data prevista e data recebida; o
-painel usa a recebida quando existe.
+painel usa a recebida quando existe. A lista tem mês/ano separados e o botão
+**Registrar recebimento** (com a data) para cada entrada pendente.
 
 ### Parcelas
 
-A tela **Parcelas** agrupa as compras parceladas (as que têm "N parcelas" no
-lançamento): mostra quanto já foi pago, quanto falta, o total, o mês de término
-e o **compromisso mensal** — a soma do valor de uma parcela de cada grupo ainda
-ativo.
+A tela **Parcelas** mostra uma linha enxuta por compra: título, cartão, valor que
+falta, quantas parcelas faltam e uma barra de progresso. A seta abre a **árvore**
+com cada parcela: número, data, valor e situação (com botão para marcar como
+paga).
+
+No topo: parcelamentos ativos, total a pagar, compromisso mensal e próximo
+término. Abas **Ativas / Concluídas / Todas** escondem da vista padrão o
+histórico antigo.
 
 ### Assinaturas
 
@@ -123,10 +171,11 @@ aplicativo:
 - lê as abas mensais, a fatura do cartão (bloco "CARTÃO ...") e as entradas das
   colunas H/I;
 - usa o **mês da aba** e o dia da célula (algumas abas têm datas defasadas);
-- reconhece parcelas pelo texto ("4/12") e agrupa;
+- reconhece parcelas pelo texto ("4/12") e agrupa a mesma compra entre os meses
+  (o número da parcela não entra no nome do grupo);
 - reaproveita categorias e cartões existentes (compara pelo nome);
 - gera **códigos fixos por linha**: reimportar o mesmo arquivo não duplica
-  nada.
+  nada — e atualiza o agrupamento das compras parceladas.
 
 O leitor de `.xlsx` é próprio, sem bibliotecas (ZIP + XML), e também funciona
 sem conexão — nesse caso os registros entram na fila offline.
@@ -136,28 +185,32 @@ sem conexão — nesse caso os registros entram na fila offline.
 - Toda gravação tenta a nuvem. Sem internet, entra na fila local
   (`localStorage`, chave `cf:fila`) e a tela continua funcionando com a cópia
   local.
+- **Anexos** sem conexão ficam no IndexedDB do aparelho (`cf-anexos`) e sobem
+  quando a internet volta.
 - Quando a conexão volta (ou a cada 60 s), a fila é enviada em ordem. Como cada
   registro já tem UUID, reenviar não duplica nada (`upsert` por `id`).
-- O topo mostra quantas alterações estão pendentes.
+- O topo mostra quantas alterações e quantos anexos estão pendentes.
 
 ## Estrutura
 
 ```
 src/
 ├── app/            layout, página e o CSS único (ui.css)
-├── components/     telas (Painel, Lançamentos, Cartões, Fixas, Entradas,
-│                   Relatórios, Configurações) e a casca (AppShell)
+├── components/     telas (Painel, Lançamentos, Parcelas, Assinaturas, Cartões,
+│                   Fixas, Entradas, Reserva, Relatórios, Configurações) e a
+│                   casca (AppShell); SeletorMes e ModalData são compartilhados
 └── lib/
     ├── tipos.ts        tipos do domínio
     ├── formato.ts      datas, moeda e mês
     ├── calculos.ts     ciclo de fatura, resumo do mês, vencimentos
     ├── supabase.ts     cliente e configuração
     ├── fila.ts         fila offline
+    ├── anexos.ts       upload, links assinados e fila de anexos (IndexedDB)
     ├── xlsx.ts         leitor de .xlsx sem dependências
     ├── importar.ts     conversão da planilha antiga
     ├── repos.ts        acesso aos dados (único ponto que fala com o banco)
     └── useDados.ts     estado, cache e sincronização
-supabase/schema.sql     banco (tabelas, RLS, categorias padrão)
+supabase/schema.sql     banco (casas, tabelas, RLS, convite, Storage)
 public/                 manifest e ícones do app (icone.ico e PNGs de 16 a 512)
 ```
 
@@ -168,7 +221,8 @@ public/                 manifest e ícones do app (icone.ico e PNGs de 16 a 512)
 - **Nenhuma biblioteca de UI**: CSS próprio, gráficos em barras feitos com CSS.
 - **Um único ponto de acesso a dados** (`repos.ts`): a interface nunca chama o
   Supabase direto, o que facilita trocar de banco ou adicionar sincronização.
-- **RLS no banco**: a segurança não depende do código do cliente.
+- **RLS no banco**: a segurança não depende do código do cliente; as regras
+  liberam apenas membros da casa, tanto nas tabelas quanto no Storage.
 
 ## Próximas fases
 

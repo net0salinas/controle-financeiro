@@ -63,6 +63,13 @@ const PESSOAS: [RegExp, string][] = [
 
 const ASSINATURAS = /\b(iptv|crunchyroll|gamers ?club|academia|netflix|spotify|prime video|disney\+?|hbo|youtube premium|globoplay|deezer)\b/i;
 
+// "Compra - Parcela 8/10" e "Compra - 8/10" viram a mesma compra.
+const limparParcela = (texto: string): string =>
+  texto
+    .replace(/\s*[-–—]?\s*parcela\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/i, '')
+    .replace(/\s*[-–—]?\s*\d{1,2}\s*\/\s*\d{1,2}\s*$/, '')
+    .trim() || texto;
+
 const pessoaDe = (texto: string): string | null => {
   for (const [padrao, nome] of PESSOAS) if (padrao.test(texto)) return nome;
   return null;
@@ -236,7 +243,9 @@ export async function prepararImportacao(abas: Aba[]): Promise<Previa> {
         parcelaTotal: totalParcela,
         grupo:
           totalParcela && totalParcela > 1
-            ? await idDe(`${aba.nome}|grupo|${semAcento(base)}`)
+            ? await idDe(
+                `grupo|${competencia.slice(0, 4)}|${semAcento(limparParcela(base))}`
+              )
             : null,
         pessoa: pessoaDe(b),
         assinatura:

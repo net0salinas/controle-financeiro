@@ -5,6 +5,7 @@ import AppShell from './AppShell';
 import ConfigInicial from './ConfigInicial';
 import LoginScreen from './LoginScreen';
 import { configurado, obterCliente } from '@/lib/supabase';
+import { limparCacheDados } from '@/lib/repos';
 import type { Conta } from '@/lib/tipos';
 
 type Estado = 'iniciando' | 'config' | 'login' | 'logado';
@@ -13,6 +14,9 @@ function traduzir(mensagem: string): string {
   const texto = mensagem.toLowerCase();
   if (texto.includes('invalid login credentials')) return 'E-mail ou senha incorretos.';
   if (texto.includes('email not confirmed')) return 'O e-mail ainda não foi confirmado.';
+  if (texto.includes('already registered') || texto.includes('already been registered'))
+    return 'Este e-mail já tem conta. Use a opção "Já tenho conta".';
+  if (texto.includes('password should be')) return 'A senha precisa ter pelo menos 6 caracteres.';
   if (texto.includes('failed to fetch') || texto.includes('network')) return 'Sem conexão com a nuvem.';
   return mensagem;
 }
@@ -73,10 +77,27 @@ export default function AppRoot() {
     }
   }, []);
 
+  const criarConta = useCallback(async (email: string, senha: string) => {
+    try {
+      const { data, error } = await obterCliente().auth.signUp({ email, password: senha });
+      if (error) return traduzir(error.message);
+      if (data.user && data.session) {
+        setConta({ id: data.user.id, email: data.user.email || '' });
+        setAviso('Conta criada. Agora use o código de convite em Configurações → Casa.');
+        setEstado('logado');
+        return null;
+      }
+      return 'Conta criada. Confirme o e-mail e depois entre.';
+    } catch (falha) {
+      return traduzir(falha instanceof Error ? falha.message : String(falha));
+    }
+  }, []);
+
   const sair = useCallback(async () => {
     try {
       await obterCliente().auth.signOut();
     } finally {
+      limparCacheDados();
       setConta(null);
       setAviso('Sessão encerrada.');
       setEstado('login');
@@ -106,7 +127,7 @@ export default function AppRoot() {
   }
 
   if (estado === 'login' || !conta) {
-    return <LoginScreen onEntrar={entrar} aviso={aviso} />;
+    return <LoginScreen onEntrar={entrar} onCriarConta={criarConta} aviso={aviso} />;
   }
 
   return <AppShell conta={conta} onSair={sair} />;

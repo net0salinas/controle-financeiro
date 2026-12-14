@@ -2,9 +2,12 @@
 
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import ModalData from './ModalData';
+import SeletorMes from './SeletorMes';
 import { atualizarReceita, novaReceita } from '@/lib/repos';
-import { formatarData, hojeISO, mesAtual, mesDe, moeda, nomeMes } from '@/lib/formato';
+import { formatarData, hojeISO, mesAtual, mesDe, moeda, nomeMes, paraNumero } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
+import type { Receita } from '@/lib/tipos';
 
 const TIPOS: { valor: 'salario' | 'va' | 'vale' | 'outro'; rotulo: string }[] = [
   { valor: 'salario', rotulo: 'Salário' },
@@ -21,6 +24,15 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
   const [data, setData] = useState(hojeISO());
   const [salvando, setSalvando] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [mensagem, setMensagem] = useState('');
+  const [recebendo, setRecebendo] = useState<Receita | null>(null);
+
+  const anos = useMemo(() => {
+    const conjunto = new Set(dados.receitas.map((r) => (r.dataRecebida ?? r.dataPrevista).slice(0, 4)));
+    conjunto.add(String(new Date().getFullYear()));
+    conjunto.add(mes.slice(0, 4));
+    return [...conjunto].filter(Boolean).sort().reverse();
+  }, [dados.receitas, mes]);
 
   const lista = useMemo(
     () => dados.receitas.filter((r) => mesDe(r.dataRecebida ?? r.dataPrevista) === mes),
@@ -31,7 +43,7 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
-    const valorNumero = Number(valor.replace(/\./g, '').replace(',', '.'));
+    const valorNumero = paraNumero(valor);
     if (!(valorNumero > 0)) return setAviso('Informe um valor maior que zero.');
     setSalvando(true);
     setAviso('');
@@ -46,7 +58,7 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
       setDescricao('');
       setValor('');
       await dados.recarregar();
-      setAviso('Entrada cadastrada.');
+      setMensagem('Entrada cadastrada.');
     } catch (falha) {
       setAviso(falha instanceof Error ? falha.message : String(falha));
     } finally {
@@ -54,23 +66,31 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
     }
   }
 
-  async function marcarRecebida(id: string, recebida: boolean) {
-    await atualizarReceita(id, { dataRecebida: recebida ? null : hojeISO() });
+  async function registrarRecebimento(r: Receita, dataRecebimento: string) {
+    await atualizarReceita(r.id, { dataRecebida: dataRecebimento });
+    setRecebendo(null);
+    await dados.recarregar();
+    setMensagem(`"${r.descricao || 'Entrada'}" recebida em ${formatarData(dataRecebimento)}.`);
+  }
+
+  async function desmarcar(r: Receita) {
+    await atualizarReceita(r.id, { dataRecebida: null });
     await dados.recarregar();
   }
 
   return (
     <section className="pagina">
       <div className="barra-acoes">
-        <label className="campo curto">
-          <span>Mês</span>
-          <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-        </label>
+        <div className="filtro-linha">
+          <SeletorMes mes={mes} anos={anos} onChange={setMes} />
+        </div>
         <div className="resumo-lista">
           <span>Previsto: <b>{moeda(previsto)}</b></span>
           <span className="ok">Recebido: {moeda(recebido)}</span>
         </div>
       </div>
+
+      {mensagem ? <p className="nota sucesso">{mensagem}</p> : null}
 
       <form className="painel formulario" onSubmit={salvar}>
         <div className="painel-cabecalho">
@@ -139,9 +159,15 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
                   </td>
                   <td className="num">{moeda(r.valor)}</td>
                   <td className="acoes">
-                    <button className="texto" onClick={() => void marcarRecebida(r.id, Boolean(r.dataRecebida))}>
-                      {r.dataRecebida ? 'Desmarcar' : 'Marcar recebida'}
-                    </button>
+                    {r.dataRecebida ? (
+                      <button className="texto" onClick={() => void desmarcar(r)}>
+                        Desmarcar
+                      </button>
+                    ) : (
+                      <button className="texto" onClick={() => setRecebendo(r)}>
+                        Registrar recebimento
+                      </button>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -149,6 +175,18 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
           </table>
         )}
       </div>
+
+      {recebendo ? (
+        <ModalData
+          titulo="Registrar recebimento"
+          descricao={`${recebendo.descricao || 'Entrada'} · ${moeda(recebendo.valor)}`}
+          rotulo="Data do recebimento"
+          inicial={hojeISO()}
+          textoConfirmar="Confirmar recebimento"
+          onConfirmar={(dataRecebimento) => registrarRecebimento(recebendo, dataRecebimento)}
+          onFechar={() => setRecebendo(null)}
+        />
+      ) : null}
     </section>
   );
 }

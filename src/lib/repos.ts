@@ -5,9 +5,11 @@ import { enfileirar, lerFila, removerDaFila, tamanhoFila } from './fila';
 import type {
   Acao,
   Cartao,
+  Casa,
   Categoria,
   ContaFixa,
   FormaPagamento,
+  Membro,
   MovimentoReserva,
   Receita,
   Reserva,
@@ -19,6 +21,7 @@ import type {
 type Linha = Record<string, unknown>;
 
 const cacheDe = (tabela: Tabela) => `cf:cache:${tabela}`;
+const CACHE_CASA = 'cf:cache:casa';
 
 const num = (v: unknown): number => {
   const n = Number(v);
@@ -89,13 +92,18 @@ const paraTransacao = (l: Linha): Transacao => ({
   forma: (txt(l.forma) || 'pix') as FormaPagamento,
   cartaoId: nulo(l.cartao_id),
   status: (l.status === 'pago' ? 'pago' : 'pendente') as StatusTransacao,
+  dataPagamento: l.data_pagamento ? txt(l.data_pagamento).slice(0, 10) : null,
   parcelaNumero: l.parcela_numero === null || l.parcela_numero === undefined ? null : num(l.parcela_numero),
   parcelaTotal: l.parcela_total === null || l.parcela_total === undefined ? null : num(l.parcela_total),
   grupoParcela: nulo(l.grupo_parcela),
   contaFixaId: nulo(l.conta_fixa_id),
   pessoa: nulo(l.pessoa),
   assinatura: l.assinatura === true,
-  observacoes: nulo(l.observacoes)
+  codigoPagamento: nulo(l.codigo_pagamento),
+  anexoNome: nulo(l.anexo_nome),
+  anexoCaminho: nulo(l.anexo_caminho),
+  observacoes: nulo(l.observacoes),
+  usuarioId: nulo(l.usuario_id)
 });
 
 const paraReceita = (l: Linha): Receita => ({
@@ -124,6 +132,14 @@ const paraMovimento = (l: Linha): MovimentoReserva => ({
   descricao: nulo(l.descricao)
 });
 
+const paraMembro = (l: Linha): Membro => ({
+  usuarioId: txt(l.usuario_id),
+  nome: txt(l.nome) || txt(l.email) || 'Membro',
+  email: txt(l.email),
+  papel: l.papel === 'dono' ? 'dono' : 'membro',
+  criadoEm: nulo(l.criado_em) ?? undefined
+});
+
 // --- leitura ----------------------------------------------------------------
 
 export type ConjuntoDados = {
@@ -133,6 +149,7 @@ export type ConjuntoDados = {
   receitas: Receita[];
   fixas: ContaFixa[];
   reserva: Reserva;
+  casa: Casa | null;
 };
 
 const mapear = (bruto: {
@@ -143,6 +160,8 @@ const mapear = (bruto: {
   fixas: Linha[];
   reservaMovimentos: Linha[];
   reservaConfig: Linha[];
+  casa: Linha | null;
+  membros: Linha[];
 }): ConjuntoDados => ({
   categorias: bruto.categorias.map(paraCategoria),
   cartoes: bruto.cartoes.map(paraCartao),
@@ -152,10 +171,44 @@ const mapear = (bruto: {
   reserva: {
     meta: bruto.reservaConfig.length ? num(bruto.reservaConfig[0].meta) : 0,
     movimentos: bruto.reservaMovimentos.map(paraMovimento)
-  }
+  },
+  casa: bruto.casa
+    ? {
+        id: txt(bruto.casa.id),
+        nome: txt(bruto.casa.nome) || 'Minha casa',
+        donoId: txt(bruto.casa.dono_id),
+        codigoConvite: txt(bruto.casa.codigo_convite),
+        membros: bruto.membros.map(paraMembro)
+      }
+    : null
 });
 
+function lerCasaDoCache(): { casa: Linha | null; membros: Linha[] } {
+  if (typeof window === 'undefined') return { casa: null, membros: [] };
+  try {
+    const texto = window.localStorage.getItem(CACHE_CASA);
+    if (!texto) return { casa: null, membros: [] };
+    const dados = JSON.parse(texto) as { casa?: Linha | null; membros?: Linha[] };
+    return { casa: dados?.casa ?? null, membros: Array.isArray(dados?.membros) ? dados.membros : [] };
+  } catch {
+    return { casa: null, membros: [] };
+  }
+}
+
+function gravarCasaNoCache(casa: Linha | null, membros: Linha[]): void {
+  if (typeof window === 'undefined') return;
+  window.localStorage.setItem(CACHE_CASA, JSON.stringify({ casa, membros }));
+}
+
+export function limparCacheDados(): void {
+  if (typeof window === 'undefined') return;
+  for (const chave of Object.keys(window.localStorage)) {
+    if (chave.startsWith('cf:cache:')) window.localStorage.removeItem(chave);
+  }
+}
+
 export function carregarDoCache(): ConjuntoDados {
+  const { casa, membros } = lerCasaDoCache();
   return mapear({
     categorias: lerCache('categorias'),
     cartoes: lerCache('cartoes'),
@@ -163,23 +216,42 @@ export function carregarDoCache(): ConjuntoDados {
     receitas: lerCache('receitas'),
     fixas: lerCache('contas_fixas'),
     reservaMovimentos: lerCache('reserva_movimentos'),
-    reservaConfig: lerCache('reserva_config')
+    reservaConfig: lerCache('reserva_config'),
+    casa,
+    membros
   });
 }
 
 export async function carregarTudo(): Promise<ConjuntoDados> {
   const cliente = obterCliente();
+  // Garante que o usuário tenha uma casa (cadastros antigos e novos).
+  const { error: erroCasa } = await cliente.rpc('cf_garantir_casa');
+  if (erroCasa) throw new Error(erroCasa.message);
+
   const consulta = (tabela: Tabela) => cliente.from(tabela).select('*').order('criado_em', { ascending: true });
-  const [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig] = await Promise.all([
-    consulta('categorias'),
-    consulta('cartoes'),
-    cliente.from('transacoes').select('*').order('data', { ascending: false }),
-    cliente.from('receitas').select('*').order('data_prevista', { ascending: false }),
-    consulta('contas_fixas'),
-    cliente.from('reserva_movimentos').select('*').order('data', { ascending: false }),
-    cliente.from('reserva_config').select('*').limit(1)
-  ]);
-  for (const resultado of [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig]) {
+  const [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig, casas, membros] =
+    await Promise.all([
+      consulta('categorias'),
+      consulta('cartoes'),
+      cliente.from('transacoes').select('*').order('data', { ascending: false }),
+      cliente.from('receitas').select('*').order('data_prevista', { ascending: false }),
+      consulta('contas_fixas'),
+      cliente.from('reserva_movimentos').select('*').order('data', { ascending: false }),
+      cliente.from('reserva_config').select('*').limit(1),
+      cliente.from('casas').select('*').limit(1),
+      cliente.rpc('cf_membros_da_casa')
+    ]);
+  for (const resultado of [
+    categorias,
+    cartoes,
+    transacoes,
+    receitas,
+    fixas,
+    reservaMovimentos,
+    reservaConfig,
+    casas,
+    membros
+  ]) {
     if (resultado.error) throw new Error(resultado.error.message);
   }
   const bruto = {
@@ -189,7 +261,9 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
     receitas: (receitas.data || []) as Linha[],
     fixas: (fixas.data || []) as Linha[],
     reservaMovimentos: (reservaMovimentos.data || []) as Linha[],
-    reservaConfig: (reservaConfig.data || []) as Linha[]
+    reservaConfig: (reservaConfig.data || []) as Linha[],
+    casa: ((casas.data || [])[0] as Linha | undefined) ?? null,
+    membros: (membros.data || []) as Linha[]
   };
   gravarCache('categorias', bruto.categorias);
   gravarCache('cartoes', bruto.cartoes);
@@ -198,6 +272,7 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
   gravarCache('contas_fixas', bruto.fixas);
   gravarCache('reserva_movimentos', bruto.reservaMovimentos);
   gravarCache('reserva_config', bruto.reservaConfig);
+  gravarCasaNoCache(bruto.casa, bruto.membros);
   return mapear(bruto);
 }
 
@@ -325,23 +400,32 @@ export const novaFixa = (dados: Omit<ContaFixa, 'id'>) =>
     ativo: dados.ativo
   });
 
-const linhaDeTransacao = (t: Omit<Transacao, 'id'> & { id?: string }): Linha => ({
-  id: t.id ?? crypto.randomUUID(),
-  data: t.data,
-  descricao: t.descricao,
-  categoria_id: t.categoriaId,
-  valor: t.valor,
-  forma: t.forma,
-  cartao_id: t.cartaoId,
-  status: t.status,
-  parcela_numero: t.parcelaNumero,
-  parcela_total: t.parcelaTotal,
-  grupo_parcela: t.grupoParcela,
-  conta_fixa_id: t.contaFixaId,
-  pessoa: t.pessoa,
-  assinatura: t.assinatura,
-  observacoes: t.observacoes
-});
+const linhaDeTransacao = (t: Omit<Transacao, 'id'> & { id?: string }): Linha => {
+  const linha: Linha = {
+    id: t.id ?? crypto.randomUUID(),
+    data: t.data,
+    descricao: t.descricao,
+    categoria_id: t.categoriaId,
+    valor: t.valor,
+    forma: t.forma,
+    cartao_id: t.cartaoId,
+    status: t.status,
+    data_pagamento: t.dataPagamento ?? null,
+    parcela_numero: t.parcelaNumero,
+    parcela_total: t.parcelaTotal,
+    grupo_parcela: t.grupoParcela,
+    conta_fixa_id: t.contaFixaId,
+    pessoa: t.pessoa,
+    assinatura: t.assinatura,
+    codigo_pagamento: t.codigoPagamento ?? null,
+    anexo_nome: t.anexoNome ?? null,
+    anexo_caminho: t.anexoCaminho ?? null,
+    observacoes: t.observacoes
+  };
+  // Só envia usuario_id quando já existe (senão o banco usa auth.uid()).
+  if (t.usuarioId) linha.usuario_id = t.usuarioId;
+  return linha;
+};
 
 export const novaTransacao = (t: Omit<Transacao, 'id'>) => gravar('transacoes', 'insert', linhaDeTransacao(t));
 
@@ -354,8 +438,12 @@ export const atualizarTransacao = (id: string, t: Partial<Omit<Transacao, 'id'>>
   if (t.forma !== undefined) linha.forma = t.forma;
   if (t.cartaoId !== undefined) linha.cartao_id = t.cartaoId;
   if (t.status !== undefined) linha.status = t.status;
+  if (t.dataPagamento !== undefined) linha.data_pagamento = t.dataPagamento;
   if (t.pessoa !== undefined) linha.pessoa = t.pessoa;
   if (t.assinatura !== undefined) linha.assinatura = t.assinatura;
+  if (t.codigoPagamento !== undefined) linha.codigo_pagamento = t.codigoPagamento;
+  if (t.anexoNome !== undefined) linha.anexo_nome = t.anexoNome;
+  if (t.anexoCaminho !== undefined) linha.anexo_caminho = t.anexoCaminho;
   if (t.observacoes !== undefined) linha.observacoes = t.observacoes;
   return gravar('transacoes', 'update', linha);
 };
@@ -407,5 +495,23 @@ export const novoMovimentoReserva = (m: Omit<MovimentoReserva, 'id'>) =>
 export const excluirMovimentoReserva = (id: string) =>
   gravar('reserva_movimentos', 'delete', { id });
 
-export const salvarMetaReserva = (usuarioId: string, meta: number) =>
-  gravar('reserva_config', 'insert', { id: usuarioId, meta });
+export const salvarMetaReserva = (casaId: string, meta: number) =>
+  gravar('reserva_config', 'insert', { id: casaId, casa_id: casaId, meta });
+
+// --- casa e convite ---------------------------------------------------------
+
+async function chamarRpc<T>(nome: string, argumentos?: Record<string, unknown>): Promise<T> {
+  const { data, error } = await obterCliente().rpc(nome, argumentos);
+  if (error) throw new Error(error.message);
+  return data as T;
+}
+
+export const renovarConvite = () => chamarRpc<string>('cf_renovar_convite');
+
+export const entrarNaCasa = (codigo: string, nome: string) =>
+  chamarRpc<string>('cf_entrar_na_casa', { p_codigo: codigo, p_nome: nome || null });
+
+export const sairDaCasa = () => chamarRpc<string>('cf_sair_da_casa');
+
+export const removerMembro = (usuarioId: string) =>
+  chamarRpc<void>('cf_remover_membro', { p_usuario: usuarioId });

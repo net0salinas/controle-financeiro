@@ -10,9 +10,9 @@ import {
 import { formatarData, hojeISO, mesDe, moeda, paraNumero } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 
-type Props = { dados: DadosApp; contaId: string };
+type Props = { dados: DadosApp };
 
-export default function ReservaView({ dados, contaId }: Props) {
+export default function ReservaView({ dados }: Props) {
   const [data, setData] = useState(hojeISO());
   const [tipo, setTipo] = useState<'entrada' | 'saida'>('entrada');
   const [valor, setValor] = useState('');
@@ -89,9 +89,11 @@ export default function ReservaView({ dados, contaId }: Props) {
     evento.preventDefault();
     const valorMeta = paraNumero(metaTexto);
     if (!(valorMeta > 0)) return setAviso('Informe a meta da reserva.');
+    const casaId = dados.casa?.id;
+    if (!casaId) return setAviso('Casa não encontrada. Recarregue o aplicativo.');
     setSalvando(true);
     try {
-      await salvarMetaReserva(contaId, valorMeta);
+      await salvarMetaReserva(casaId, valorMeta);
       await dados.recarregar();
       setAviso('Meta atualizada.');
     } catch (falha) {

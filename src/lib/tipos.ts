@@ -44,15 +44,36 @@ export type Transacao = {
   forma: FormaPagamento;
   cartaoId: string | null;
   status: StatusTransacao;
+  dataPagamento?: string | null;
   parcelaNumero: number | null;
   parcelaTotal: number | null;
   grupoParcela: string | null;
   contaFixaId: string | null;
   pessoa: string | null;
   assinatura: boolean;
+  codigoPagamento?: string | null;
+  anexoNome?: string | null;
+  anexoCaminho?: string | null;
   observacoes: string | null;
+  usuarioId?: string | null;
   criadoEm?: string;
   atualizadoEm?: string;
+};
+
+export type Membro = {
+  usuarioId: string;
+  nome: string;
+  email: string;
+  papel: 'dono' | 'membro';
+  criadoEm?: string;
+};
+
+export type Casa = {
+  id: string;
+  nome: string;
+  donoId: string;
+  codigoConvite: string;
+  membros: Membro[];
 };
 
 export type Receita = {

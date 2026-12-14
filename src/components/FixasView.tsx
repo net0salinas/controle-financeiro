@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import SeletorMes from './SeletorMes';
 import { atualizarFixa, novaFixa, novaTransacao } from '@/lib/repos';
 import { mesAtual, moeda, nomeMes, vencimentoNoMes } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
@@ -19,6 +20,13 @@ export default function FixasView({ dados }: { dados: DadosApp }) {
     () => dados.fixas.filter((f) => f.ativo).reduce((soma, f) => soma + f.valor, 0),
     [dados.fixas]
   );
+
+  const anos = useMemo(() => {
+    const conjunto = new Set(dados.transacoes.map((t) => t.data.slice(0, 4)));
+    conjunto.add(String(new Date().getFullYear()));
+    conjunto.add(mes.slice(0, 4));
+    return [...conjunto].filter(Boolean).sort().reverse();
+  }, [dados.transacoes, mes]);
 
   async function salvar(evento: FormEvent) {
     evento.preventDefault();
@@ -89,10 +97,9 @@ export default function FixasView({ dados }: { dados: DadosApp }) {
   return (
     <section className="pagina">
       <div className="barra-acoes">
-        <label className="campo curto">
-          <span>Mês</span>
-          <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-        </label>
+        <div className="filtro-linha">
+          <SeletorMes mes={mes} anos={anos} onChange={setMes} />
+        </div>
         <div className="dir-acoes">
           <span className="muted">Total mensal: {moeda(total)}</span>
           <button className="primario" onClick={() => void lancarMes()}>

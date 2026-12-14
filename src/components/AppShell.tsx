@@ -94,7 +94,7 @@ export default function AppShell({ conta, onSair }: Props) {
         <div className="rodape-menu">
           <div className="usuario">
             <b>{conta.email}</b>
-            <small>{dados.online ? 'Conectado' : 'Sem conexão'}</small>
+            <small>{dados.casa ? dados.casa.nome : dados.online ? 'Conectado' : 'Sem conexão'}</small>
           </div>
           <button className="sair" onClick={() => void onSair()}>
             Sair
@@ -114,6 +114,11 @@ export default function AppShell({ conta, onSair }: Props) {
             <p>{titulo.subtitulo}</p>
           </div>
           <div className="topo-status">
+            {dados.anexosPendentes > 0 ? (
+              <span className="selo pendente" title="Anexos aguardando conexão">
+                {dados.anexosPendentes} anexo(s)
+              </span>
+            ) : null}
             {dados.pendentes > 0 ? (
               <span className="selo pendente" title="Alterações aguardando conexão">
                 {dados.pendentes} pendente(s)
@@ -134,7 +139,7 @@ export default function AppShell({ conta, onSair }: Props) {
         {pagina === 'cartoes' ? <CartoesView dados={dados} /> : null}
         {pagina === 'fixas' ? <FixasView dados={dados} /> : null}
         {pagina === 'receitas' ? <ReceitasView dados={dados} /> : null}
-        {pagina === 'reserva' ? <ReservaView dados={dados} contaId={conta.id} /> : null}
+        {pagina === 'reserva' ? <ReservaView dados={dados} /> : null}
         {pagina === 'relatorios' ? <RelatoriosView dados={dados} /> : null}
         {pagina === 'config' ? <ConfigView conta={conta} dados={dados} onSair={onSair} /> : null}
       </main>

@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import SeletorMes from './SeletorMes';
 import { porCategoria, resumoDoMes } from '@/lib/calculos';
 import { mesAtual, mesDe, moeda, nomeMes, nomeMesCurto, somarMeses } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
@@ -37,14 +38,19 @@ export default function RelatoriosView({ dados }: { dados: DadosApp }) {
     return [...mapa.entries()].sort((a, b) => b[1] - a[1]);
   }, [dados.transacoes, mes]);
   const maiorPessoa = porPessoa[0]?.[1] || 1;
+  const anos = useMemo(() => {
+    const conjunto = new Set(dados.transacoes.map((t) => t.data.slice(0, 4)));
+    conjunto.add(String(new Date().getFullYear()));
+    conjunto.add(mes.slice(0, 4));
+    return [...conjunto].filter(Boolean).sort().reverse();
+  }, [dados.transacoes, mes]);
 
   return (
     <section className="pagina">
       <div className="barra-acoes">
-        <label className="campo curto">
-          <span>Mês</span>
-          <input type="month" value={mes} onChange={(e) => setMes(e.target.value)} />
-        </label>
+        <div className="filtro-linha">
+          <SeletorMes mes={mes} anos={anos} onChange={setMes} />
+        </div>
         <div className="resumo-lista">
           <span>Saídas: <b>{moeda(resumo.saidas)}</b></span>
           <span>Entradas: {moeda(resumo.entradas)}</span>
