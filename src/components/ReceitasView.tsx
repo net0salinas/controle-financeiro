@@ -2,13 +2,23 @@
 
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import ModalData from './ModalData';
 import SeletorMes from './SeletorMes';
-import { IconeDesmarcar, IconePagamento } from './icones';
-import { atualizarReceita, novaReceita } from '@/lib/repos';
+import AutorizacaoModal from './AutorizacaoModal';
+import { IconeDesmarcar, IconeExcluir, IconePagamento } from './icones';
+import { atualizarReceita, excluirRegistro, novaReceita } from '@/lib/repos';
+import { excluirComAutorizacao } from '@/lib/autorizacao';
 import { formatarData, hojeISO, mesAtual, mesDe, moeda, nomeMes, paraNumero } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 import type { Receita } from '@/lib/tipos';
+
+type PedidoExclusao = {
+  descricao: string;
+  tabela: string;
+  registroId: string;
+  executar: (cliente: SupabaseClient) => Promise<void>;
+};
 
 const TIPOS: { valor: 'salario' | 'va' | 'vale' | 'outro'; rotulo: string }[] = [
   { valor: 'salario', rotulo: 'Salário' },
@@ -17,7 +27,13 @@ const TIPOS: { valor: 'salario' | 'va' | 'vale' | 'outro'; rotulo: string }[] = 
   { valor: 'outro', rotulo: 'Outro' }
 ];
 
-export default function ReceitasView({ dados }: { dados: DadosApp }) {
+export default function ReceitasView({
+  dados,
+  souAdministrador
+}: {
+  dados: DadosApp;
+  souAdministrador: boolean;
+}) {
   const [mes, setMes] = useState(mesAtual());
   const [tipo, setTipo] = useState<'salario' | 'va' | 'vale' | 'outro'>('salario');
   const [descricao, setDescricao] = useState('');
@@ -28,6 +44,7 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
   const [aviso, setAviso] = useState('');
   const [mensagem, setMensagem] = useState('');
   const [recebendo, setRecebendo] = useState<Receita | null>(null);
+  const [pedido, setPedido] = useState<PedidoExclusao | null>(null);
 
   const anos = useMemo(() => {
     const conjunto = new Set(dados.receitas.map((r) => (r.dataRecebida ?? r.dataPrevista).slice(0, 4)));
@@ -80,6 +97,39 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
   async function desmarcar(r: Receita) {
     await atualizarReceita(r.id, { dataRecebida: null });
     await dados.recarregar();
+  }
+
+  async function remover(r: Receita) {
+    const rotulo = TIPOS.find((t) => t.valor === r.tipo)?.rotulo ?? 'Outro';
+    const descricao = `Excluir a entrada "${r.descricao || rotulo}" · ${moeda(r.valor)} · ${formatarData(r.dataRecebida ?? r.dataPrevista)}`;
+    if (souAdministrador) {
+      if (!window.confirm(`${descricao}?`)) return;
+      try {
+        await excluirRegistro('receitas', r.id);
+        await dados.recarregar();
+        setMensagem('Entrada excluída.');
+      } catch (falha) {
+        setMensagem(falha instanceof Error ? falha.message : String(falha));
+      }
+      return;
+    }
+    setPedido({
+      descricao,
+      tabela: 'receitas',
+      registroId: r.id,
+      executar: async (cliente) => {
+        const { error } = await cliente.from('receitas').delete().eq('id', r.id);
+        if (error) throw new Error(error.message);
+      }
+    });
+  }
+
+  async function autorizar(login: string, senha: string) {
+    if (!pedido) return;
+    await excluirComAutorizacao({ login, senha, ...pedido });
+    setPedido(null);
+    await dados.recarregar();
+    setMensagem('Exclusão autorizada e registrada.');
   }
 
   return (
@@ -174,6 +224,15 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
                   <td className="num">{moeda(r.valor)}</td>
                   <td className="acoes">
                     <div className="acoes-col">
+                      <button
+                        type="button"
+                        className="icone-btn perigo"
+                        title="Excluir"
+                        aria-label="Excluir entrada"
+                        onClick={() => void remover(r)}
+                      >
+                        <IconeExcluir />
+                      </button>
                       {r.dataRecebida ? (
                         <button
                           type="button"
@@ -208,13 +267,21 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
         <ModalData
           titulo="Registrar recebimento"
           descricao={`${recebendo.descricao || 'Entrada'} · ${moeda(recebendo.valor)}${
-            recebendo.pessoa ? ` · Recebido por ${recebendo.pessoa}` : ''
+            recebendo.pessoa ? ` · Quem recebeu: ${recebendo.pessoa}` : ''
           }`}
           rotulo="Data do recebimento"
           inicial={hojeISO()}
           textoConfirmar="Confirmar recebimento"
           onConfirmar={(dataRecebimento) => registrarRecebimento(recebendo, dataRecebimento)}
           onFechar={() => setRecebendo(null)}
+        />
+      ) : null}
+
+      {pedido ? (
+        <AutorizacaoModal
+          descricao={pedido.descricao}
+          onAutorizar={autorizar}
+          onFechar={() => setPedido(null)}
         />
       ) : null}
     </section>
