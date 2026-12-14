@@ -37,8 +37,10 @@ if (texto.includes(marcador)) {
   texto = texto
     .split(chamadaOriginal)
     .join(chamadaCorrigida)
-    .replace("if (erro.code !== 'EPERM' || tentativa >= 6) throw erro;", 'if (tentativa >= 8) throw erro;')
-    .replace('setTimeout(resolve, 2000)', 'setTimeout(resolve, 1500)');
+    .replace("if (erro.code !== 'EPERM' || tentativa >= 6) throw erro;", 'if (tentativa >= 60) throw erro;')
+    .replace('if (tentativa >= 8) throw erro;', 'if (tentativa >= 60) throw erro;')
+    .replace('setTimeout(resolve, 2000)', 'setTimeout(resolve, 2000)')
+    .replace('setTimeout(resolve, 1500)', 'setTimeout(resolve, 2000)');
   fs.writeFileSync(arquivo, texto, 'utf8');
   console.log('[valdas] ajuste do electron-builder já aplicado.');
   process.exit(0);
@@ -56,8 +58,8 @@ const bloco = `${marcador}
                     break;
                 }
                 catch (erro) {
-                    if (tentativa >= 8) throw erro;
-                    await new Promise((resolve) => setTimeout(resolve, 1500));
+                    if (tentativa >= 60) throw erro;
+                    await new Promise((resolve) => setTimeout(resolve, 2000));
                 }
             }`;
 
