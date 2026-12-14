@@ -206,9 +206,12 @@ begin
 end;
 $$;
 
+drop policy if exists cf_reserva_movimentos_dono on public.reserva_movimentos;
 create policy cf_reserva_movimentos_dono on public.reserva_movimentos
   for all to authenticated
   using (usuario_id = auth.uid()) with check (usuario_id = auth.uid());
+
+drop policy if exists cf_reserva_config_dono on public.reserva_config;
 create policy cf_reserva_config_dono on public.reserva_config
   for all to authenticated
   using (id = auth.uid()) with check (id = auth.uid());
