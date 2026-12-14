@@ -28,7 +28,12 @@ export function useDados(ativo: boolean) {
       setErro('');
     } catch (falha) {
       setDados(carregarDoCache());
-      setErro(falha instanceof Error ? falha.message : String(falha));
+      const mensagem = falha instanceof Error ? falha.message : String(falha);
+      setErro(
+        /could not find the table|does not exist|schema cache/i.test(mensagem)
+          ? 'O banco está sem as tabelas do aplicativo. No Supabase, abra o SQL Editor e execute o arquivo supabase/schema.sql (projeto correto).'
+          : mensagem
+      );
     } finally {
       setPendentes(tamanhoFila());
       setCarregado(true);
