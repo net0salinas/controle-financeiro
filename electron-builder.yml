@@ -1,0 +1,33 @@
+appId: br.com.valdas.controlefinanceiro
+productName: Valdas Controle Financeiro
+copyright: Copyright © 2026 Valdir Salinas
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**/*
+  - electron/**/*
+  - public/icone.ico
+  - package.json
+asar: true
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+  icon: build/icon.ico
+  artifactName: Valdas-Controle-Financeiro-${version}-setup.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Valdas
+  runAfterFinish: true
+  deleteAppDataOnUninstall: false
+publish:
+  - provider: github
+    owner: net0salinas
+    repo: controle-financeiro
+    releaseType: release

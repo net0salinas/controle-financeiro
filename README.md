@@ -1,11 +1,11 @@
 # Controle Financeiro
 
 Aplicativo pessoal de controle financeiro: lançamentos, cartões com fatura por
-ciclo, contas fixas, entradas (salário, vale, VA) e relatórios. Feito em
-**Next.js** (export estático) com **Supabase** como banco — a mesma base serve
-para a web, para o PWA no celular e, depois, para o aplicativo desktop.
+ciclo, contas fixas, entradas (salário, vale, VA), mercado e relatórios. Feito em
+**Next.js** (export estático) com **Supabase** como banco — o mesmo build serve
+para a web, para o PWA no celular e para o aplicativo desktop Windows.
 
-- Versão: **1.15.1**
+- Versão: **1.16.0**
 - Sem bibliotecas de UI, gráficos ou formulários: só Next.js, React e o cliente
   do Supabase.
 - Funciona offline: as alterações entram em uma fila local e são enviadas quando
@@ -259,9 +259,60 @@ sem conexão — nesse caso os registros entram na fila offline.
   registro já tem UUID, reenviar não duplica nada (`upsert` por `id`).
 - O topo mostra quantas alterações e quantos anexos estão pendentes.
 
+## Aplicativo desktop (Windows)
+
+O instalador é gerado com **Electron + NSIS** e já inclui **atualização
+automática** pelo GitHub Releases.
+
+- Ao fechar a janela, o aplicativo continua na **bandeja** (ícone ao lado do
+  relógio). Clique para reabrir; use **Sair** no menu ou na bandeja para encerrar.
+- A interface é servida pelo protocolo local `valdas://app`, com origem estável:
+  login, cache e fila offline continuam funcionando offline e entre atualizações.
+- O menu **Ajuda → Verificar atualizações** consulta o GitHub na hora; sozinho, o
+  app verifica 12 segundos depois de abrir e a cada 4 horas. Quando há versão
+  nova, pergunta se quer baixar e, depois, se quer reiniciar para instalar.
+- O instalador é **por usuário** (não pede administrador) e cria atalhos na área
+  de trabalho e no menu Iniciar.
+- Sem certificado de assinatura, o Windows SmartScreen pode avisar na primeira
+  execução (“Mais informações → Executar assim mesmo”).
+
+### Gerar o instalador
+
+```bash
+npm install
+npm run dist
+```
+
+O arquivo sai em `dist/Valdas-Controle-Financeiro-<versão>-setup.exe`, junto com
+`latest.yml` e o `.blockmap` (usados pela atualização automática).
+
+### Publicar uma atualização
+
+1. Aumente a versão em `package.json` (ex.: `1.16.1`).
+2. Crie um token do GitHub com permissão de escrita no repositório e exporte como
+   `GH_TOKEN` (no PowerShell: `$env:GH_TOKEN = "..."`).
+3. Rode:
+
+```bash
+npm run release
+```
+
+O `electron-builder` gera o instalador, o `latest.yml` e o `.blockmap` e publica
+uma **release** em `github.com/net0salinas/controle-financeiro` (tag
+`v<versão>`). Quem já tem o app instalado recebe o aviso de atualização.
+
+> Em algumas máquinas o antivírus bloqueia o exe recém-gerado por alguns
+> segundos; o script `scripts/patch-electron-builder.cjs` (chamado por
+> `npm run dist`/`release`) adiciona uma espera e tenta de novo automaticamente.
+
 ## Estrutura
 
 ```
+electron/
+└── main.js           janela, bandeja, protocolo valdas:// e atualização automática
+electron-builder.yml  configuração do instalador NSIS e da publicação no GitHub
+build/icon.ico        ícone do executável/instalador (cópia de public/icone.ico)
+scripts/              ajuste do electron-builder para o bloqueio do antivírus
 src/
 ├── app/            layout, página e o CSS único (ui.css)
 ├── components/     telas (Painel, Lançamentos, Mercado, Parcelas, Assinaturas,
@@ -287,8 +338,10 @@ public/                 manifest e ícones do app (icone.ico e PNGs de 16 a 512)
 
 ## Decisões técnicas
 
-- **Export estático** (`output: 'export'`): o mesmo build serve na web e dentro
-  do Electron depois, sem servidor Node.
+- **Export estático** (`output: 'export'`): o mesmo build serve na web/PWA e
+  dentro do Electron, sem servidor Node.
+- **Desktop**: Electron + NSIS, origem local estável (`valdas://app`) e
+  atualização automática via GitHub Releases (`electron-updater`).
 - **Nenhuma biblioteca de UI**: CSS próprio, gráficos em barras feitos com CSS e
   ícones em SVG desenhados no projeto (`components/icones.tsx`).
 - **Um único ponto de acesso a dados** (`repos.ts`): a interface nunca chama o
@@ -298,10 +351,10 @@ public/                 manifest e ícones do app (icone.ico e PNGs de 16 a 512)
 
 ## Próximas fases
 
-1. **Desktop (Electron)**: empacotar o `out/` com instalador NSIS, ícone na
-   bandeja e alertas de vencimento.
-2. **PWA**: publicar e permitir "instalar" no celular, com lançamento rápido.
-3. **Notificações** de vencimento e comparativos anuais.
+1. **PWA**: publicar o `out/` e permitir "instalar" no celular, com lançamento
+   rápido.
+2. **Notificações** de vencimento e comparativos anuais.
+3. **Assinatura de código** do instalador (evita o aviso do SmartScreen).
 
 ## Licença
 

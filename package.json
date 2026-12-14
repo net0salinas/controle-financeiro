@@ -1,24 +1,34 @@
 {
   "name": "controle-financeiro",
-  "version": "1.15.1",
+  "version": "1.16.0",
   "private": true,
-  "description": "Controle financeiro pessoal — Next.js + Supabase, com fila offline.",
+  "description": "Valdas — Controle financeiro pessoal (Next.js + Supabase), com fila offline.",
+  "author": "Valdir Salinas",
+  "license": "UNLICENSED",
+  "homepage": "https://github.com/net0salinas/controle-financeiro",
+  "main": "electron/main.js",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "desktop": "npm run build && electron .",
+    "dist": "npm run build && node scripts/patch-electron-builder.cjs && electron-builder --win nsis",
+    "release": "npm run build && node scripts/patch-electron-builder.cjs && electron-builder --win nsis --publish always"
   },
   "dependencies": {
-    "@supabase/supabase-js": "^2.45.4",
-    "next": "16.5.1",
-    "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "electron-updater": "^6.8.11"
   },
   "devDependencies": {
+    "@supabase/supabase-js": "^2.45.4",
     "@types/node": "^22.10.2",
     "@types/react": "^19.0.2",
     "@types/react-dom": "^19.0.2",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "next": "16.5.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
     "typescript": "^5.7.2"
   }
 }
