@@ -2,10 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import ModalData from './ModalData';
 import SeletorMes from './SeletorMes';
+import AutorizacaoModal from './AutorizacaoModal';
 import { atualizarTransacao, excluirTransacao, novaTransacao } from '@/lib/repos';
 import { abrirAnexo, copiarLinkDoAnexo, enviarAnexo } from '@/lib/anexos';
+import { excluirComAutorizacao } from '@/lib/autorizacao';
 import { copiarTexto } from '@/lib/clipboard';
 import {
   IconeAnexo,
@@ -73,7 +76,20 @@ const vazio = (): Formulario => ({
   observacoes: ''
 });
 
-export default function TransacoesView({ dados }: { dados: DadosApp }) {
+type PedidoExclusao = {
+  descricao: string;
+  tabela: string;
+  registroId: string;
+  executar: (cliente: SupabaseClient) => Promise<void>;
+};
+
+export default function TransacoesView({
+  dados,
+  souAdministrador
+}: {
+  dados: DadosApp;
+  souAdministrador: boolean;
+}) {
   const [mes, setMes] = useState(mesAtual());
   const [busca, setBusca] = useState('');
   const [status, setStatus] = useState('');
@@ -89,6 +105,7 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [removerAnexo, setRemoverAnexo] = useState(false);
   const [pagando, setPagando] = useState<Transacao | null>(null);
+  const [pedido, setPedido] = useState<PedidoExclusao | null>(null);
 
   const categoriaNome = (id: string | null) =>
     dados.categorias.find((c) => c.id === id)?.nome ?? 'Sem categoria';
@@ -289,9 +306,33 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
   }
 
   async function remover(t: Transacao) {
-    if (!window.confirm(`Excluir "${t.descricao}"?`)) return;
-    await excluirTransacao(t.id);
+    if (souAdministrador) {
+      if (!window.confirm(`Excluir "${t.descricao}"?`)) return;
+      try {
+        await excluirTransacao(t.id);
+        await dados.recarregar();
+      } catch (falha) {
+        setMensagem(falha instanceof Error ? falha.message : String(falha));
+      }
+      return;
+    }
+    setPedido({
+      descricao: `Excluir "${t.descricao}" · ${moeda(t.valor)} · ${formatarData(t.data)}`,
+      tabela: 'transacoes',
+      registroId: t.id,
+      executar: async (cliente) => {
+        const { error } = await cliente.from('transacoes').delete().eq('id', t.id);
+        if (error) throw new Error(error.message);
+      }
+    });
+  }
+
+  async function autorizar(login: string, senha: string) {
+    if (!pedido) return;
+    await excluirComAutorizacao({ login, senha, ...pedido });
+    setPedido(null);
     await dados.recarregar();
+    setMensagem('Exclusão autorizada e registrada.');
   }
 
   async function copiarPix(t: Transacao) {
@@ -715,6 +756,14 @@ export default function TransacoesView({ dados }: { dados: DadosApp }) {
           textoConfirmar="Confirmar pagamento"
           onConfirmar={(data) => registrarPagamento(pagando, data)}
           onFechar={() => setPagando(null)}
+        />
+      ) : null}
+
+      {pedido ? (
+        <AutorizacaoModal
+          descricao={pedido.descricao}
+          onAutorizar={autorizar}
+          onFechar={() => setPedido(null)}
         />
       ) : null}
     </section>

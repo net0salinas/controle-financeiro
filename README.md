@@ -5,7 +5,7 @@ ciclo, contas fixas, entradas (salário, vale, VA) e relatórios. Feito em
 **Next.js** (export estático) com **Supabase** como banco — a mesma base serve
 para a web, para o PWA no celular e, depois, para o aplicativo desktop.
 
-- Versão: **1.14.0**
+- Versão: **1.15.0**
 - Sem bibliotecas de UI, gráficos ou formulários: só Next.js, React e o cliente
   do Supabase.
 - Funciona offline: as alterações entram em uma fila local e são enviadas quando
@@ -18,11 +18,12 @@ para a web, para o PWA no celular e, depois, para o aplicativo desktop.
 No projeto do Supabase, abra **Database → SQL Editor**, cole o arquivo
 `supabase/schema.sql` e execute. Ele cria:
 
-- `casas` e `casas_membros` (quem participa de cada casa);
+- `casas` e `casas_membros` (quem participa de cada casa e o cargo);
+- `logins` (mapa usuário → conta) e `autorizacoes` (registro de exclusões);
 - `categorias`, `cartoes`, `contas_fixas`, `transacoes`, `receitas`,
   `reserva_movimentos` e `reserva_config`;
 - índices, gatilhos de `atualizado_em`, preenchimento automático da casa e RLS
-  (**só membros da casa veem os dados**);
+  (**membros veem e editam; só Administradores apagam**);
 - o balde privado **`anexos`** no Storage, com acesso restrito à casa;
 - categorias padrão para cada novo usuário.
 
@@ -98,12 +99,55 @@ login.
 - Em **Configurações → Casa** fica o **código de convite**. A outra pessoa cria a
   conta dela na tela de login (**Criar conta**), abre Configurações → Casa, digita
   o código e passa a ver tudo. Se a confirmação de e-mail estiver ativa no
-  Supabase, ela confirma o e-mail antes de entrar (ou você cria o usuário em
-  **Authentication → Users**).
+  Supabase, ela confirma o e-mail antes de entrar.
 - O dono da casa pode **gerar um novo código** (o anterior deixa de funcionar) e
   **remover membros**.
 - Qualquer membro pode **sair da casa**; ao sair, ganha uma casa própria vazia.
 - Os lançamentos mostram **quem registrou**, quando a casa tem mais de uma pessoa.
+
+### Login por usuário
+
+- A tela de login aceita **usuário** (ex.: `valdir.salinas`) ou o **e-mail**.
+- Cada conta ganha um login automático (o começo do e-mail). O Administrador pode
+  **alterar o login** de qualquer pessoa em Configurações → Casa (ícone de lápis).
+- Regras: de 3 a 20 caracteres, apenas letras, números, ponto, hífen e `_`.
+
+### Cargos e permissões
+
+| Cargo | Pode |
+|---|---|
+| **Administrador** (dono ou promovido) | tudo: lançar, editar, apagar, criar pessoas, alterar cargos, importar e limpar dados importados |
+| **Usuário** | lançar, editar, marcar pagamentos/recebimentos, anexar notas — **apagar** exige autorização de um Administrador |
+
+- O **dono da casa** é sempre Administrador e não pode ser rebaixado.
+- Só o dono pode alterar o cargo de outro Administrador; qualquer Administrador
+  pode promover um Usuário.
+- O Administrador cria contas em **Configurações → Casa → Nova pessoa** (nome,
+  usuário, senha inicial, e-mail opcional e cargo). Sem e-mail, o app cria
+  `usuario@valdas.local`.
+- Para a criação funcionar, deixe **Authentication → Providers → Email** com
+  “Confirm email” desligado (ou a pessoa confirma o e-mail antes de entrar).
+
+### Autorização para excluir
+
+Quando um **Usuário** tenta apagar um lançamento, nota do mercado ou movimento da
+reserva, abre a janela **“Autorização necessária”**.
+
+- Um Administrador digita o **usuário e a senha** dele; a senha é validada no
+  Supabase (sem trocar a sessão de quem está usando).
+- A exclusão é feita com a permissão de Administrador — o banco recusa exclusões
+  de quem não é Administrador, mesmo por fora do aplicativo.
+- Cada autorização vira um registro em **Configurações → Autorizações de
+  exclusão** (quem pediu, quem autorizou, o que foi excluído e quando).
+- Sem internet, a autorização não funciona (a senha precisa ser validada).
+
+### Importação só para Administrador
+
+O painel **Importar planilha** aparece apenas para Administradores. Ao lado dele,
+em **Configurações → Dados**, o botão **Limpar dados importados** apaga em lote os
+lançamentos e entradas que vieram da planilha (categorias e cartões ficam). O
+botão mostra a quantidade antes de apagar e pede confirmação. Depois de limpar, é
+só reimportar o arquivo — os códigos das linhas não mudam, então nada duplica.
 
 ### Anexos e Pix
 
@@ -221,6 +265,8 @@ src/
     ├── supabase.ts     cliente e configuração
     ├── fila.ts         fila offline
     ├── anexos.ts       upload, links assinados e fila de anexos (IndexedDB)
+    ├── autorizacao.ts  exclusão com login/senha de um Administrador
+    ├── usuarios.ts     criação de contas e login por usuário
     ├── xlsx.ts         leitor de .xlsx sem dependências
     ├── importar.ts     conversão da planilha antiga
     ├── repos.ts        acesso aos dados (único ponto que fala com o banco)

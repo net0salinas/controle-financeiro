@@ -63,9 +63,17 @@ export default function AppRoot() {
     };
   }, [versaoConfig]);
 
-  const entrar = useCallback(async (email: string, senha: string) => {
+  const entrar = useCallback(async (usuario: string, senha: string) => {
     try {
-      const { data, error } = await obterCliente().auth.signInWithPassword({ email, password: senha });
+      const cliente = obterCliente();
+      let email = usuario.trim();
+      if (!email.includes('@')) {
+        const { data, error } = await cliente.rpc('cf_login_para_email', { p_login: email });
+        if (error) return 'Não foi possível validar o usuário. Confira a conexão.';
+        if (!data) return 'Usuário ou senha incorretos.';
+        email = String(data);
+      }
+      const { data, error } = await cliente.auth.signInWithPassword({ email, password: senha });
       if (error) return traduzir(error.message);
       if (data.user) {
         setConta({ id: data.user.id, email: data.user.email || '' });

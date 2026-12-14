@@ -4,6 +4,7 @@ import { obterCliente } from './supabase';
 import { enfileirar, lerFila, removerDaFila, tamanhoFila } from './fila';
 import type {
   Acao,
+  Autorizacao,
   Cartao,
   Casa,
   Categoria,
@@ -103,6 +104,7 @@ const paraTransacao = (l: Linha): Transacao => ({
   codigoPagamento: nulo(l.codigo_pagamento),
   anexoNome: nulo(l.anexo_nome),
   anexoCaminho: nulo(l.anexo_caminho),
+  importado: l.importado === true,
   observacoes: nulo(l.observacoes),
   usuarioId: nulo(l.usuario_id)
 });
@@ -113,7 +115,8 @@ const paraReceita = (l: Linha): Receita => ({
   descricao: nulo(l.descricao),
   valor: num(l.valor),
   dataPrevista: txt(l.data_prevista).slice(0, 10),
-  dataRecebida: l.data_recebida ? txt(l.data_recebida).slice(0, 10) : null
+  dataRecebida: l.data_recebida ? txt(l.data_recebida).slice(0, 10) : null,
+  importado: l.importado === true
 });
 
 const paraFixa = (l: Linha): ContaFixa => ({
@@ -137,7 +140,23 @@ const paraMembro = (l: Linha): Membro => ({
   usuarioId: txt(l.usuario_id),
   nome: txt(l.nome) || txt(l.email) || 'Membro',
   email: txt(l.email),
-  papel: l.papel === 'dono' ? 'dono' : 'membro',
+  login: txt(l.login),
+  papel:
+    l.papel === 'dono'
+      ? 'dono'
+      : l.papel === 'administrador'
+        ? 'administrador'
+        : 'membro',
+  criadoEm: nulo(l.criado_em) ?? undefined
+});
+
+const paraAutorizacao = (l: Linha): Autorizacao => ({
+  id: txt(l.id),
+  solicitanteId: txt(l.solicitante_id),
+  autorizadorId: txt(l.autorizador_id),
+  tabela: txt(l.tabela),
+  registroId: nulo(l.registro_id),
+  descricao: nulo(l.descricao),
   criadoEm: nulo(l.criado_em) ?? undefined
 });
 
@@ -151,6 +170,7 @@ export type ConjuntoDados = {
   fixas: ContaFixa[];
   reserva: Reserva;
   casa: Casa | null;
+  autorizacoes: Autorizacao[];
 };
 
 const mapear = (bruto: {
@@ -163,6 +183,7 @@ const mapear = (bruto: {
   reservaConfig: Linha[];
   casa: Linha | null;
   membros: Linha[];
+  autorizacoes: Linha[];
 }): ConjuntoDados => ({
   categorias: bruto.categorias.map(paraCategoria),
   cartoes: bruto.cartoes.map(paraCartao),
@@ -181,7 +202,8 @@ const mapear = (bruto: {
         codigoConvite: txt(bruto.casa.codigo_convite),
         membros: bruto.membros.map(paraMembro)
       }
-    : null
+    : null,
+  autorizacoes: bruto.autorizacoes.map(paraAutorizacao)
 });
 
 function lerCasaDoCache(): { casa: Linha | null; membros: Linha[] } {
@@ -219,7 +241,8 @@ export function carregarDoCache(): ConjuntoDados {
     reservaMovimentos: lerCache('reserva_movimentos'),
     reservaConfig: lerCache('reserva_config'),
     casa,
-    membros
+    membros,
+    autorizacoes: lerCache('autorizacoes')
   });
 }
 
@@ -230,7 +253,7 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
   if (erroCasa) throw new Error(erroCasa.message);
 
   const consulta = (tabela: Tabela) => cliente.from(tabela).select('*').order('criado_em', { ascending: true });
-  const [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig, casas, membros] =
+  const [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig, casas, membros, autorizacoes] =
     await Promise.all([
       consulta('categorias'),
       consulta('cartoes'),
@@ -240,7 +263,8 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
       cliente.from('reserva_movimentos').select('*').order('data', { ascending: false }),
       cliente.from('reserva_config').select('*').limit(1),
       cliente.from('casas').select('*').limit(1),
-      cliente.rpc('cf_membros_da_casa')
+      cliente.rpc('cf_membros_da_casa'),
+      cliente.from('autorizacoes').select('*').order('criado_em', { ascending: false }).limit(20)
     ]);
   for (const resultado of [
     categorias,
@@ -251,7 +275,8 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
     reservaMovimentos,
     reservaConfig,
     casas,
-    membros
+    membros,
+    autorizacoes
   ]) {
     if (resultado.error) throw new Error(resultado.error.message);
   }
@@ -264,7 +289,8 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
     reservaMovimentos: (reservaMovimentos.data || []) as Linha[],
     reservaConfig: (reservaConfig.data || []) as Linha[],
     casa: ((casas.data || [])[0] as Linha | undefined) ?? null,
-    membros: (membros.data || []) as Linha[]
+    membros: (membros.data || []) as Linha[],
+    autorizacoes: (autorizacoes.data || []) as Linha[]
   };
   gravarCache('categorias', bruto.categorias);
   gravarCache('cartoes', bruto.cartoes);
@@ -273,6 +299,7 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
   gravarCache('contas_fixas', bruto.fixas);
   gravarCache('reserva_movimentos', bruto.reservaMovimentos);
   gravarCache('reserva_config', bruto.reservaConfig);
+  gravarCache('autorizacoes', bruto.autorizacoes);
   gravarCasaNoCache(bruto.casa, bruto.membros);
   return mapear(bruto);
 }
@@ -518,3 +545,18 @@ export const sairDaCasa = () => chamarRpc<string>('cf_sair_da_casa');
 
 export const removerMembro = (usuarioId: string) =>
   chamarRpc<void>('cf_remover_membro', { p_usuario: usuarioId });
+
+export const adicionarMembro = (usuarioId: string, nome: string) =>
+  chamarRpc<string>('cf_adicionar_membro', { p_usuario: usuarioId, p_nome: nome || null });
+
+export const alterarCargo = (usuarioId: string, cargo: 'administrador' | 'membro') =>
+  chamarRpc<void>('cf_alterar_cargo', { p_usuario: usuarioId, p_cargo: cargo });
+
+export const renomearLogin = (usuarioId: string, login: string) =>
+  chamarRpc<string>('cf_renomear_login', { p_usuario: usuarioId, p_login: login });
+
+export const loginDisponivel = (login: string) =>
+  chamarRpc<boolean>('cf_login_disponivel', { p_login: login });
+
+export const limparImportados = () =>
+  chamarRpc<{ transacoes: number; receitas: number }>('cf_limpar_importados');

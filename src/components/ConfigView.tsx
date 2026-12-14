@@ -4,19 +4,24 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 import ImportarPlanilha from './ImportarPlanilha';
 import {
+  alterarCargo,
   entrarNaCasa,
   limparCacheDados,
+  limparImportados,
   novaCategoria,
   removerMembro,
   renovarConvite,
+  renomearLogin,
   sairDaCasa,
   sincronizar
 } from '@/lib/repos';
+import { criarUsuario } from '@/lib/usuarios';
 import { contarAnexosPendentes, enviarAnexosPendentes } from '@/lib/anexos';
 import { copiarTexto } from '@/lib/clipboard';
-import { IconeExcluir } from './icones';
+import { formatarData } from '@/lib/formato';
+import { IconeEditar, IconeExcluir } from './icones';
 import { lerConfig, limparConfig } from '@/lib/supabase';
-import type { Conta } from '@/lib/tipos';
+import type { Conta, Membro } from '@/lib/tipos';
 import type { DadosApp } from '@/lib/useDados';
 
 type Props = { conta: Conta; dados: DadosApp; onSair: () => Promise<void> };
@@ -30,11 +35,26 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
   const [codigoEntrar, setCodigoEntrar] = useState('');
   const [nomeEntrar, setNomeEntrar] = useState('');
   const [mensagemCasa, setMensagemCasa] = useState('');
+  const [novoNome, setNovoNome] = useState('');
+  const [novoLogin, setNovoLogin] = useState('');
+  const [novaSenha, setNovaSenha] = useState('');
+  const [novoEmail, setNovoEmail] = useState('');
+  const [novoCargo, setNovoCargo] = useState<'administrador' | 'membro'>('membro');
+  const [criando, setCriando] = useState(false);
+  const [mensagemUsuario, setMensagemUsuario] = useState('');
+  const [limpando, setLimpando] = useState(false);
   const config = typeof window === 'undefined' ? null : lerConfig();
 
   const casa = dados.casa;
   const souDono = Boolean(casa && casa.donoId === conta.id);
+  const meuMembro = casa?.membros.find((m) => m.usuarioId === conta.id);
+  const souAdministrador = meuMembro?.papel === 'dono' || meuMembro?.papel === 'administrador';
   const sozinho = (casa?.membros.length ?? 0) <= 1;
+  const importados =
+    dados.transacoes.filter((t) => t.importado).length +
+    dados.receitas.filter((r) => r.importado).length;
+  const nomeDoMembro = (id: string) =>
+    casa?.membros.find((m) => m.usuarioId === id)?.nome ?? 'alguém';
 
   async function criarCategoria(evento: FormEvent) {
     evento.preventDefault();
@@ -123,6 +143,86 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
       setMensagemCasa('Membro removido.');
     } catch (falha) {
       setMensagemCasa(falha instanceof Error ? falha.message : String(falha));
+    }
+  }
+
+  async function criarPessoa(evento: FormEvent) {
+    evento.preventDefault();
+    setMensagemUsuario('');
+    setCriando(true);
+    try {
+      const resultado = await criarUsuario({
+        nome: novoNome,
+        login: novoLogin,
+        senha: novaSenha,
+        email: novoEmail,
+        cargo: novoCargo
+      });
+      setNovoNome('');
+      setNovoLogin('');
+      setNovaSenha('');
+      setNovoEmail('');
+      setNovoCargo('membro');
+      await dados.recarregar();
+      setMensagemUsuario(
+        `Pessoa criada. Login: ${resultado.login}.${
+          novoEmail.trim() ? '' : ' Se a confirmação de e-mail estiver ativa no Supabase, confirme antes de entrar.'
+        }`
+      );
+    } catch (falha) {
+      setMensagemUsuario(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setCriando(false);
+    }
+  }
+
+  async function mudarCargo(membro: Membro, cargo: 'administrador' | 'membro') {
+    const rotulo = cargo === 'administrador' ? 'Administrador' : 'Usuário';
+    if (!window.confirm(`Definir ${membro.nome} como ${rotulo}?`)) return;
+    setMensagemCasa('');
+    try {
+      await alterarCargo(membro.usuarioId, cargo);
+      await dados.recarregar();
+      setMensagemCasa(`Cargo de ${membro.nome} atualizado para ${rotulo}.`);
+    } catch (falha) {
+      setMensagemCasa(falha instanceof Error ? falha.message : String(falha));
+    }
+  }
+
+  async function mudarLogin(membro: Membro) {
+    const novo = window.prompt(`Novo usuário de login para ${membro.nome}:`, membro.login);
+    if (!novo || novo.trim() === membro.login) return;
+    setMensagemCasa('');
+    try {
+      const aplicado = await renomearLogin(membro.usuarioId, novo);
+      await dados.recarregar();
+      setMensagemCasa(`Login de ${membro.nome} agora é ${aplicado}.`);
+    } catch (falha) {
+      setMensagemCasa(falha instanceof Error ? falha.message : String(falha));
+    }
+  }
+
+  async function limparDadosImportados() {
+    if (importados <= 0) return;
+    if (
+      !window.confirm(
+        `Isto apaga ${importados} registro(s) que vieram da planilha (lançamentos e entradas). Categorias e cartões ficam. Continuar?`
+      )
+    ) {
+      return;
+    }
+    setLimpando(true);
+    setMensagem('');
+    try {
+      const resultado = await limparImportados();
+      await dados.recarregar();
+      setMensagem(
+        `Limpeza concluída: ${resultado.transacoes} lançamento(s) e ${resultado.receitas} entrada(s) importados removidos.`
+      );
+    } catch (falha) {
+      setMensagem(falha instanceof Error ? falha.message : String(falha));
+    } finally {
+      setLimpando(false);
     }
   }
 
@@ -219,31 +319,141 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
               </div>
 
               <ul className="lista-membros">
-                {casa.membros.map((m) => (
-                  <li key={m.usuarioId}>
-                    <div>
-                      <b>{m.nome}</b>
-                      <small>{m.email}</small>
-                    </div>
-                    <div className="dir">
-                      <span className={m.papel === 'dono' ? 'etiqueta ok' : 'etiqueta'}>
-                        {m.papel === 'dono' ? 'Dono' : 'Membro'}
-                      </span>
-                      {souDono && m.usuarioId !== conta.id ? (
-                        <button
-                          type="button"
-                          className="icone-btn perigo pequeno"
-                          title="Remover da casa"
-                          aria-label="Remover da casa"
-                          onClick={() => void removerPessoa(m.usuarioId)}
-                        >
-                          <IconeExcluir tamanho={14} />
-                        </button>
-                      ) : null}
-                    </div>
-                  </li>
-                ))}
+                {casa.membros.map((m) => {
+                  const ehDono = m.papel === 'dono';
+                  const podeMudar =
+                    souAdministrador &&
+                    !ehDono &&
+                    m.usuarioId !== conta.id &&
+                    (souDono || m.papel === 'membro');
+                  return (
+                    <li key={m.usuarioId}>
+                      <div>
+                        <b>{m.nome}</b>
+                        <small>
+                          {m.login || 'sem login'} · {m.email}
+                        </small>
+                      </div>
+                      <div className="dir">
+                        {podeMudar ? (
+                          <select
+                            className="cargo-select"
+                            value={m.papel}
+                            onChange={(e) => {
+                              const novo = e.target.value as 'administrador' | 'membro';
+                              e.target.value = m.papel;
+                              void mudarCargo(m, novo);
+                            }}
+                            title="Cargo na casa"
+                          >
+                            <option value="membro">Usuário</option>
+                            <option value="administrador">Administrador</option>
+                          </select>
+                        ) : (
+                          <span className={ehDono || m.papel === 'administrador' ? 'etiqueta ok' : 'etiqueta'}>
+                            {ehDono
+                              ? 'Administrador (dono)'
+                              : m.papel === 'administrador'
+                                ? 'Administrador'
+                                : 'Usuário'}
+                          </span>
+                        )}
+                        {souAdministrador ? (
+                          <button
+                            type="button"
+                            className="icone-btn pequeno"
+                            title="Alterar usuário de login"
+                            aria-label="Alterar usuário de login"
+                            onClick={() => void mudarLogin(m)}
+                          >
+                            <IconeEditar tamanho={14} />
+                          </button>
+                        ) : null}
+                        {souDono && m.usuarioId !== conta.id ? (
+                          <button
+                            type="button"
+                            className="icone-btn perigo pequeno"
+                            title="Remover da casa"
+                            aria-label="Remover da casa"
+                            onClick={() => void removerPessoa(m.usuarioId)}
+                          >
+                            <IconeExcluir tamanho={14} />
+                          </button>
+                        ) : null}
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
+
+              {souAdministrador ? (
+                <form className="form-entrar-casa" onSubmit={criarPessoa}>
+                  <h3 className="subtitulo">Nova pessoa</h3>
+                  <div className="grade-campos">
+                    <label className="campo curto">
+                      <span>Nome</span>
+                      <input
+                        value={novoNome}
+                        onChange={(e) => setNovoNome(e.target.value)}
+                        placeholder="Ex.: Beatriz"
+                        required
+                      />
+                    </label>
+                    <label className="campo curto">
+                      <span>Usuário</span>
+                      <input
+                        value={novoLogin}
+                        onChange={(e) => setNovoLogin(e.target.value.toLowerCase())}
+                        placeholder="beatriz"
+                        autoComplete="off"
+                        required
+                      />
+                    </label>
+                    <label className="campo curto">
+                      <span>Senha inicial</span>
+                      <input
+                        type="password"
+                        value={novaSenha}
+                        onChange={(e) => setNovaSenha(e.target.value)}
+                        placeholder="mínimo 6"
+                        autoComplete="new-password"
+                        minLength={6}
+                        required
+                      />
+                    </label>
+                    <label className="campo">
+                      <span>E-mail (opcional)</span>
+                      <input
+                        type="email"
+                        value={novoEmail}
+                        onChange={(e) => setNovoEmail(e.target.value)}
+                        placeholder="deixe vazio para criar um interno"
+                        autoComplete="off"
+                      />
+                    </label>
+                    <label className="campo curto">
+                      <span>Cargo</span>
+                      <select
+                        value={novoCargo}
+                        onChange={(e) => setNovoCargo(e.target.value as 'administrador' | 'membro')}
+                      >
+                        <option value="membro">Usuário</option>
+                        <option value="administrador">Administrador</option>
+                      </select>
+                    </label>
+                    <div className="acoes-form" style={{ marginTop: 0 }}>
+                      <button className="secundario" type="submit" disabled={criando}>
+                        {criando ? 'Criando...' : 'Criar pessoa'}
+                      </button>
+                    </div>
+                  </div>
+                  <p className="nota">
+                    Sem e-mail, o app cria <b>usuario@valdas.local</b> (não envia mensagens). Se a confirmação
+                    de e-mail estiver ativa no Supabase, a pessoa precisa confirmar antes de entrar.
+                  </p>
+                  {mensagemUsuario ? <p className="nota">{mensagemUsuario}</p> : null}
+                </form>
+              ) : null}
 
               {!sozinho ? (
                 <div className="acoes-form">
@@ -327,11 +537,48 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
             <button className="secundario" onClick={limparCache}>
               Limpar cópia local
             </button>
+            {souAdministrador ? (
+              <button
+                className="secundario"
+                onClick={() => void limparDadosImportados()}
+                disabled={limpando || importados <= 0}
+                title="Apaga os lançamentos e entradas que vieram da planilha"
+              >
+                {limpando ? 'Limpando...' : `Limpar dados importados${importados ? ` (${importados})` : ''}`}
+              </button>
+            ) : null}
           </div>
         </article>
       </div>
 
-      <ImportarPlanilha dados={dados} />
+      <article className="painel">
+        <div className="painel-cabecalho">
+          <h2>Autorizações de exclusão</h2>
+          <span className="muted">{dados.autorizacoes.length} registro(s)</span>
+        </div>
+        <p className="muted">
+          Exclusões feitas por Usuário com a senha de um Administrador ficam registradas aqui.
+        </p>
+        {dados.autorizacoes.length === 0 ? (
+          <p className="vazio">Nenhuma autorização registrada.</p>
+        ) : (
+          <ul className="lista-autorizacoes">
+            {dados.autorizacoes.map((a) => (
+              <li key={a.id}>
+                <div>
+                  <b>{a.descricao || a.tabela}</b>
+                  <small>
+                    {a.criadoEm ? formatarData(a.criadoEm.slice(0, 10)) : '—'} ·{' '}
+                    {nomeDoMembro(a.solicitanteId)} pediu · {nomeDoMembro(a.autorizadorId)} autorizou
+                  </small>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </article>
+
+      {souAdministrador ? <ImportarPlanilha dados={dados} /> : null}
 
       <article className="painel">
         <div className="painel-cabecalho">

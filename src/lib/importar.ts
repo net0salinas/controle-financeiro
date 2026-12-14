@@ -340,7 +340,8 @@ export async function executarImportacao(
         descricao: item.descricao,
         valor: item.valor,
         data_prevista: item.data,
-        data_recebida: item.data
+        data_recebida: item.data,
+        importado: true
       });
     } else {
       transacoes.push({
@@ -358,6 +359,7 @@ export async function executarImportacao(
         conta_fixa_id: null,
         pessoa: item.pessoa,
         assinatura: item.assinatura,
+        importado: true,
         observacoes: 'Importado da planilha'
       });
     }

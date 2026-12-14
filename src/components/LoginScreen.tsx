@@ -11,7 +11,7 @@ type Props = {
 
 export default function LoginScreen({ onEntrar, onCriarConta, aviso }: Props) {
   const [modo, setModo] = useState<'entrar' | 'criar'>('entrar');
-  const [email, setEmail] = useState('');
+  const [usuario, setUsuario] = useState('');
   const [senha, setSenha] = useState('');
   const [erro, setErro] = useState('');
   const [entrando, setEntrando] = useState(false);
@@ -22,7 +22,7 @@ export default function LoginScreen({ onEntrar, onCriarConta, aviso }: Props) {
     setEntrando(true);
     try {
       const falha =
-        modo === 'entrar' ? await onEntrar(email.trim(), senha) : await onCriarConta(email.trim(), senha);
+        modo === 'entrar' ? await onEntrar(usuario.trim(), senha) : await onCriarConta(usuario.trim(), senha);
       if (falha) setErro(falha);
     } finally {
       setEntrando(false);
@@ -37,20 +37,21 @@ export default function LoginScreen({ onEntrar, onCriarConta, aviso }: Props) {
         <h1>{modo === 'entrar' ? 'Entrar' : 'Criar conta'}</h1>
         <p className="sub">
           {modo === 'entrar'
-            ? 'Use o e-mail e a senha da sua conta.'
+            ? 'Use seu usuário (ex.: valdir.salinas) ou o e-mail, com a senha da conta.'
             : 'Escolha um e-mail e uma senha. Depois, use o código de convite para entrar na casa da família.'}
         </p>
 
         {aviso ? <p className="nota">{aviso}</p> : null}
 
         <label className="campo">
-          <span>E-mail</span>
+          <span>{modo === 'entrar' ? 'Usuário ou e-mail' : 'E-mail'}</span>
           <input
-            type="email"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="voce@exemplo.com"
+            type={modo === 'entrar' ? 'text' : 'email'}
+            value={usuario}
+            onChange={(e) => setUsuario(e.target.value)}
+            placeholder={modo === 'entrar' ? 'valdir.salinas' : 'voce@exemplo.com'}
             autoComplete="username"
+            autoCapitalize="none"
             required
           />
         </label>

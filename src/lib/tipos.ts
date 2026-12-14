@@ -55,6 +55,7 @@ export type Transacao = {
   codigoPagamento?: string | null;
   anexoNome?: string | null;
   anexoCaminho?: string | null;
+  importado?: boolean;
   observacoes: string | null;
   usuarioId?: string | null;
   criadoEm?: string;
@@ -65,7 +66,18 @@ export type Membro = {
   usuarioId: string;
   nome: string;
   email: string;
-  papel: 'dono' | 'membro';
+  login: string;
+  papel: 'dono' | 'administrador' | 'membro';
+  criadoEm?: string;
+};
+
+export type Autorizacao = {
+  id: string;
+  solicitanteId: string;
+  autorizadorId: string;
+  tabela: string;
+  registroId: string | null;
+  descricao: string | null;
   criadoEm?: string;
 };
 
@@ -84,6 +96,7 @@ export type Receita = {
   valor: number;
   dataPrevista: string;
   dataRecebida: string | null;
+  importado?: boolean;
   criadoEm?: string;
   atualizadoEm?: string;
 };
@@ -121,7 +134,8 @@ export type Tabela =
   | 'receitas'
   | 'contas_fixas'
   | 'reserva_movimentos'
-  | 'reserva_config';
+  | 'reserva_config'
+  | 'autorizacoes';
 
 export type Acao = 'insert' | 'update' | 'delete';
 

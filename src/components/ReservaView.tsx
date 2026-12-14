@@ -2,18 +2,28 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
+import AutorizacaoModal from './AutorizacaoModal';
 import {
   excluirMovimentoReserva,
   novoMovimentoReserva,
   salvarMetaReserva
 } from '@/lib/repos';
+import { excluirComAutorizacao } from '@/lib/autorizacao';
 import { formatarData, hojeISO, mesDe, moeda, paraNumero } from '@/lib/formato';
 import { IconeExcluir } from './icones';
 import type { DadosApp } from '@/lib/useDados';
 
-type Props = { dados: DadosApp };
+type Props = { dados: DadosApp; souAdministrador: boolean };
 
-export default function ReservaView({ dados }: Props) {
+type PedidoExclusao = {
+  descricao: string;
+  tabela: string;
+  registroId: string;
+  executar: (cliente: SupabaseClient) => Promise<void>;
+};
+
+export default function ReservaView({ dados, souAdministrador }: Props) {
   const [data, setData] = useState(hojeISO());
   const [tipo, setTipo] = useState<'entrada' | 'saida'>('entrada');
   const [valor, setValor] = useState('');
@@ -21,6 +31,7 @@ export default function ReservaView({ dados }: Props) {
   const [metaTexto, setMetaTexto] = useState('');
   const [salvando, setSalvando] = useState(false);
   const [aviso, setAviso] = useState('');
+  const [pedido, setPedido] = useState<PedidoExclusao | null>(null);
 
   useEffect(() => {
     setMetaTexto(dados.reserva.meta ? String(dados.reserva.meta).replace('.', ',') : '');
@@ -105,9 +116,34 @@ export default function ReservaView({ dados }: Props) {
   }
 
   async function remover(id: string) {
-    if (!window.confirm('Excluir este movimento da reserva?')) return;
-    await excluirMovimentoReserva(id);
+    const movimento = dados.reserva.movimentos.find((m) => m.id === id);
+    if (souAdministrador) {
+      if (!window.confirm('Excluir este movimento da reserva?')) return;
+      try {
+        await excluirMovimentoReserva(id);
+        await dados.recarregar();
+      } catch (falha) {
+        setAviso(falha instanceof Error ? falha.message : String(falha));
+      }
+      return;
+    }
+    setPedido({
+      descricao: `Excluir movimento da reserva${movimento ? ` · ${moeda(movimento.valor)}` : ''}`,
+      tabela: 'reserva_movimentos',
+      registroId: id,
+      executar: async (cliente) => {
+        const { error } = await cliente.from('reserva_movimentos').delete().eq('id', id);
+        if (error) throw new Error(error.message);
+      }
+    });
+  }
+
+  async function autorizar(login: string, senha: string) {
+    if (!pedido) return;
+    await excluirComAutorizacao({ login, senha, ...pedido });
+    setPedido(null);
     await dados.recarregar();
+    setAviso('Exclusão autorizada e registrada.');
   }
 
   return (
@@ -267,6 +303,14 @@ export default function ReservaView({ dados }: Props) {
           </table>
         )}
       </div>
+
+      {pedido ? (
+        <AutorizacaoModal
+          descricao={pedido.descricao}
+          onAutorizar={autorizar}
+          onFechar={() => setPedido(null)}
+        />
+      ) : null}
     </section>
   );
 }

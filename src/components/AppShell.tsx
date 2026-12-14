@@ -63,6 +63,8 @@ export default function AppShell({ conta, onSair }: Props) {
   const [menuAberto, setMenuAberto] = useState(false);
   const dados = useDados(true);
   const titulo = TITULOS[pagina];
+  const meuMembro = dados.casa?.membros.find((m) => m.usuarioId === conta.id);
+  const souAdministrador = meuMembro?.papel === 'dono' || meuMembro?.papel === 'administrador';
 
   function abrir(destino: Pagina) {
     setPagina(destino);
@@ -98,7 +100,13 @@ export default function AppShell({ conta, onSair }: Props) {
         <div className="rodape-menu">
           <div className="usuario">
             <b>{conta.email}</b>
-            <small>{dados.casa ? dados.casa.nome : dados.online ? 'Conectado' : 'Sem conexão'}</small>
+            <small>
+              {dados.casa
+                ? `${dados.casa.nome} · ${souAdministrador ? 'Administrador' : 'Usuário'}`
+                : dados.online
+                  ? 'Conectado'
+                  : 'Sem conexão'}
+            </small>
           </div>
           <button className="sair" onClick={() => void onSair()}>
             Sair
@@ -137,14 +145,14 @@ export default function AppShell({ conta, onSair }: Props) {
         {dados.erro ? <div className="faixa">{dados.erro}</div> : null}
 
         {pagina === 'painel' ? <PainelView dados={dados} /> : null}
-        {pagina === 'lancamentos' ? <TransacoesView dados={dados} /> : null}
-        {pagina === 'mercado' ? <MercadoView dados={dados} /> : null}
+        {pagina === 'lancamentos' ? <TransacoesView dados={dados} souAdministrador={souAdministrador} /> : null}
+        {pagina === 'mercado' ? <MercadoView dados={dados} souAdministrador={souAdministrador} /> : null}
         {pagina === 'parcelas' ? <ParcelasView dados={dados} /> : null}
         {pagina === 'assinaturas' ? <AssinaturasView dados={dados} /> : null}
         {pagina === 'cartoes' ? <CartoesView dados={dados} /> : null}
         {pagina === 'fixas' ? <FixasView dados={dados} /> : null}
         {pagina === 'receitas' ? <ReceitasView dados={dados} /> : null}
-        {pagina === 'reserva' ? <ReservaView dados={dados} /> : null}
+        {pagina === 'reserva' ? <ReservaView dados={dados} souAdministrador={souAdministrador} /> : null}
         {pagina === 'relatorios' ? <RelatoriosView dados={dados} /> : null}
         {pagina === 'config' ? <ConfigView conta={conta} dados={dados} onSair={onSair} /> : null}
       </main>

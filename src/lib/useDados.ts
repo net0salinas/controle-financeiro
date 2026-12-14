@@ -11,7 +11,8 @@ const VAZIO: ConjuntoDados = {
   receitas: [],
   fixas: [],
   reserva: { meta: 0, movimentos: [] },
-  casa: null
+  casa: null,
+  autorizacoes: []
 };
 
 export function useDados(ativo: boolean) {

@@ -54,15 +54,42 @@ create table if not exists public.casas (
 create table if not exists public.casas_membros (
   casa_id     uuid not null references public.casas (id) on delete cascade,
   usuario_id  uuid not null default auth.uid() references auth.users (id) on delete cascade,
-  papel       text not null default 'membro' check (papel in ('dono', 'membro')),
+  papel       text not null default 'membro' check (papel in ('dono', 'administrador', 'membro')),
   nome        text,
   criado_em   timestamptz not null default now(),
   primary key (casa_id, usuario_id)
 );
 
+-- Bancos antigos só aceitavam 'dono'/'membro'.
+alter table public.casas_membros drop constraint if exists casas_membros_papel_check;
+alter table public.casas_membros
+  add constraint casas_membros_papel_check check (papel in ('dono', 'administrador', 'membro'));
+
 -- Cada usuário pertence a uma única casa.
 create unique index if not exists casas_membros_usuario_uk
   on public.casas_membros (usuario_id);
+
+-- Mapa de login (usuario -> conta). Serve para entrar com "valdir.salinas".
+create table if not exists public.logins (
+  usuario_id     uuid primary key references auth.users (id) on delete cascade,
+  login          text not null unique,
+  criado_em      timestamptz not null default now(),
+  atualizado_em  timestamptz not null default now()
+);
+
+-- Registro de exclusões autorizadas por um Administrador.
+create table if not exists public.autorizacoes (
+  id              uuid primary key default gen_random_uuid(),
+  casa_id         uuid references public.casas (id) on delete cascade,
+  solicitante_id  uuid not null default auth.uid() references auth.users (id) on delete cascade,
+  autorizador_id  uuid not null references auth.users (id) on delete cascade,
+  tabela          text not null,
+  registro_id     text,
+  descricao       text,
+  criado_em       timestamptz not null default now()
+);
+create index if not exists autorizacoes_casa_idx
+  on public.autorizacoes (casa_id, criado_em desc);
 
 -- 2. Tabelas de dados ------------------------------------------------------
 create table if not exists public.categorias (
@@ -126,6 +153,7 @@ create table if not exists public.transacoes (
   codigo_pagamento  text,
   anexo_nome        text,
   anexo_caminho     text,
+  importado         boolean not null default false,
   observacoes       text,
   criado_em         timestamptz not null default now(),
   atualizado_em     timestamptz not null default now()
@@ -140,6 +168,7 @@ create table if not exists public.receitas (
   valor           numeric(12, 2) not null check (valor > 0),
   data_prevista   date not null,
   data_recebida   date,
+  importado       boolean not null default false,
   criado_em       timestamptz not null default now(),
   atualizado_em   timestamptz not null default now()
 );
@@ -182,6 +211,8 @@ alter table public.transacoes add column if not exists data_pagamento date;
 alter table public.transacoes add column if not exists codigo_pagamento text;
 alter table public.transacoes add column if not exists anexo_nome text;
 alter table public.transacoes add column if not exists anexo_caminho text;
+alter table public.transacoes add column if not exists importado boolean not null default false;
+alter table public.receitas add column if not exists importado boolean not null default false;
 
 -- 3. Índices ---------------------------------------------------------------
 create index if not exists transacoes_usuario_data_idx on public.transacoes (usuario_id, data desc);
@@ -226,6 +257,119 @@ as $$
     select 1 from public.casas
     where id = p_casa and dono_id = auth.uid()
   );
+$$;
+
+-- Quem pode apagar: dono ou administrador.
+create or replace function public.cf_e_admin(p_casa uuid)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1 from public.casas_membros
+    where casa_id = p_casa
+      and usuario_id = auth.uid()
+      and papel in ('dono', 'administrador')
+  );
+$$;
+
+create or replace function public.cf_sou_administrador()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.cf_e_admin(public.cf_casa_do_usuario());
+$$;
+
+-- --- logins ---------------------------------------------------------------
+create or replace function public.cf_normalizar_login(p_texto text)
+returns text
+language sql
+immutable
+as $$
+  select nullif(
+    lower(regexp_replace(btrim(coalesce(p_texto, '')), '[^a-zA-Z0-9._-]', '', 'g')),
+    ''
+  );
+$$;
+
+-- Garante um login para o usuário (usado no cadastro e na migração).
+create or replace function public.cf_garantir_login(p_usuario uuid, p_login text default null)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_login text;
+  v_base text;
+  v_tentativa integer := 0;
+  v_existente text;
+begin
+  select login into v_existente from public.logins where usuario_id = p_usuario;
+  if v_existente is not null then
+    return v_existente;
+  end if;
+
+  v_login := public.cf_normalizar_login(p_login);
+  if v_login is null or length(v_login) < 3 then
+    select split_part(coalesce(email, ''), '@', 1)
+    into v_login
+    from auth.users
+    where id = p_usuario;
+    v_login := public.cf_normalizar_login(v_login);
+  end if;
+  if v_login is null or length(v_login) < 3 then
+    v_login := 'usuario';
+  end if;
+
+  v_base := left(v_login, 16);
+  v_login := v_base;
+  while exists (select 1 from public.logins where login = v_login) loop
+    v_tentativa := v_tentativa + 1;
+    v_login := v_base || v_tentativa::text;
+  end loop;
+
+  insert into public.logins (usuario_id, login)
+  values (p_usuario, v_login)
+  on conflict (usuario_id) do nothing;
+
+  return v_login;
+end;
+$$;
+
+create or replace function public.cf_login_disponivel(p_login text)
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select public.cf_normalizar_login(p_login) is not null
+     and length(public.cf_normalizar_login(p_login)) between 3 and 20
+     and not exists (
+       select 1 from public.logins
+       where login = public.cf_normalizar_login(p_login)
+     );
+$$;
+
+-- Resolve "valdir.salinas" para o e-mail da conta (usado antes do login).
+create or replace function public.cf_login_para_email(p_login text)
+returns text
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select u.email
+  from public.logins l
+  join auth.users u on u.id = l.usuario_id
+  where l.login = public.cf_normalizar_login(p_login)
+  limit 1;
 $$;
 
 -- Garante uma casa para o usuário (usado no cadastro e ao entrar no app).
@@ -356,6 +500,30 @@ $$;
 drop index if exists public.categorias_nome_uk;
 create unique index if not exists categorias_casa_nome_uk on public.categorias (casa_id, lower(nome));
 
+-- 5f. Login de cada usuário que ainda não tem (derivado do e-mail).
+do $$
+declare
+  u record;
+begin
+  for u in select id from auth.users loop
+    perform public.cf_garantir_login(u.id, null);
+  end loop;
+end;
+$$;
+
+-- 5g. Marca o que veio da planilha, para o botão "Limpar dados importados".
+update public.transacoes
+   set importado = true
+ where importado = false
+   and observacoes = 'Importado da planilha';
+
+update public.receitas
+   set importado = true
+ where importado = false
+   and data_recebida is not null
+   and data_recebida = data_prevista
+   and upper(btrim(coalesce(descricao, ''))) in ('V.A', 'VA', 'PAGAMENTO', 'VALE');
+
 -- 6. Preenchimento automático da casa e do usuário -------------------------
 create or replace function public.cf_preencher_casa_usuario()
 returns trigger
@@ -423,6 +591,16 @@ create trigger cf_atualiza_casas
   before update on public.casas
   for each row execute function public.cf_tocar_atualizado_em();
 
+drop trigger if exists cf_casa_autorizacoes on public.autorizacoes;
+create trigger cf_casa_autorizacoes
+  before insert on public.autorizacoes
+  for each row execute function public.cf_preencher_casa();
+
+drop trigger if exists cf_atualiza_logins on public.logins;
+create trigger cf_atualiza_logins
+  before update on public.logins
+  for each row execute function public.cf_tocar_atualizado_em();
+
 -- 7. Segurança por linha (RLS) ---------------------------------------------
 do $$
 declare
@@ -433,8 +611,24 @@ begin
     execute format('alter table public.%I enable row level security', tabela);
     execute format('drop policy if exists cf_%s_dono on public.%I', tabela, tabela);
     execute format('drop policy if exists cf_%s_casa on public.%I', tabela, tabela);
+    execute format('drop policy if exists cf_%s_ver on public.%I', tabela, tabela);
+    execute format('drop policy if exists cf_%s_incluir on public.%I', tabela, tabela);
+    execute format('drop policy if exists cf_%s_alterar on public.%I', tabela, tabela);
+    execute format('drop policy if exists cf_%s_apagar on public.%I', tabela, tabela);
     execute format(
-      'create policy cf_%s_casa on public.%I for all to authenticated using (public.cf_e_membro(casa_id)) with check (public.cf_e_membro(casa_id))',
+      'create policy cf_%s_ver on public.%I for select to authenticated using (public.cf_e_membro(casa_id))',
+      tabela, tabela
+    );
+    execute format(
+      'create policy cf_%s_incluir on public.%I for insert to authenticated with check (public.cf_e_membro(casa_id))',
+      tabela, tabela
+    );
+    execute format(
+      'create policy cf_%s_alterar on public.%I for update to authenticated using (public.cf_e_membro(casa_id)) with check (public.cf_e_membro(casa_id))',
+      tabela, tabela
+    );
+    execute format(
+      'create policy cf_%s_apagar on public.%I for delete to authenticated using (public.cf_e_admin(casa_id))',
       tabela, tabela
     );
     execute format('grant select, insert, update, delete on public.%I to authenticated', tabela);
@@ -445,10 +639,18 @@ $$;
 alter table public.reserva_config enable row level security;
 drop policy if exists cf_reserva_config_dono on public.reserva_config;
 drop policy if exists cf_reserva_config_casa on public.reserva_config;
-create policy cf_reserva_config_casa on public.reserva_config
-  for all to authenticated
-  using (public.cf_e_membro(casa_id))
-  with check (public.cf_e_membro(casa_id));
+drop policy if exists cf_reserva_config_ver on public.reserva_config;
+drop policy if exists cf_reserva_config_incluir on public.reserva_config;
+drop policy if exists cf_reserva_config_alterar on public.reserva_config;
+drop policy if exists cf_reserva_config_apagar on public.reserva_config;
+create policy cf_reserva_config_ver on public.reserva_config
+  for select to authenticated using (public.cf_e_membro(casa_id));
+create policy cf_reserva_config_incluir on public.reserva_config
+  for insert to authenticated with check (public.cf_e_membro(casa_id));
+create policy cf_reserva_config_alterar on public.reserva_config
+  for update to authenticated using (public.cf_e_membro(casa_id)) with check (public.cf_e_membro(casa_id));
+create policy cf_reserva_config_apagar on public.reserva_config
+  for delete to authenticated using (public.cf_e_admin(casa_id));
 grant select, insert, update, delete on public.reserva_config to authenticated;
 
 alter table public.casas enable row level security;
@@ -469,6 +671,22 @@ create policy cf_membros_ver on public.casas_membros
   for select to authenticated
   using (public.cf_e_membro(casa_id));
 grant select on public.casas_membros to authenticated;
+
+alter table public.autorizacoes enable row level security;
+drop policy if exists cf_autorizacoes_ver on public.autorizacoes;
+create policy cf_autorizacoes_ver on public.autorizacoes
+  for select to authenticated
+  using (public.cf_e_membro(casa_id));
+drop policy if exists cf_autorizacoes_incluir on public.autorizacoes;
+create policy cf_autorizacoes_incluir on public.autorizacoes
+  for insert to authenticated
+  with check (public.cf_e_membro(casa_id) and solicitante_id = auth.uid());
+grant select, insert on public.autorizacoes to authenticated;
+
+-- Logins: sem políticas de propósito. Só as funções (security definer)
+-- consultam/alteram o mapa. O app resolve "usuario" -> e-mail pelo RPC.
+alter table public.logins enable row level security;
+revoke all on public.logins from anon, authenticated;
 
 -- 8. Categorias padrão -----------------------------------------------------
 create or replace function public.cf_semear_categorias(p_casa uuid, p_usuario uuid)
@@ -510,6 +728,7 @@ declare
   v_casa uuid;
 begin
   v_casa := public.cf_garantir_casa_para(new.id);
+  perform public.cf_garantir_login(new.id, new.raw_user_meta_data ->> 'login');
   perform public.cf_semear_categorias(v_casa, new.id);
   return new;
 end;
@@ -521,8 +740,9 @@ create trigger cf_ao_criar_usuario
   for each row execute function public.cf_criar_categorias_padrao();
 
 -- 9. Convite e membros -----------------------------------------------------
+drop function if exists public.cf_membros_da_casa();
 create or replace function public.cf_membros_da_casa()
-returns table (usuario_id uuid, nome text, email text, papel text, criado_em timestamptz)
+returns table (usuario_id uuid, nome text, email text, papel text, login text, criado_em timestamptz)
 language sql
 stable
 security definer
@@ -532,9 +752,11 @@ as $$
          coalesce(nullif(m.nome, ''), split_part(u.email, '@', 1)) as nome,
          u.email,
          m.papel,
+         coalesce(l.login, split_part(u.email, '@', 1)) as login,
          m.criado_em
   from public.casas_membros m
   join auth.users u on u.id = m.usuario_id
+  left join public.logins l on l.usuario_id = m.usuario_id
   where m.casa_id = public.cf_casa_do_usuario()
   order by m.criado_em;
 $$;
@@ -711,21 +933,199 @@ begin
 end;
 $$;
 
+create or replace function public.cf_renomear_login(p_usuario uuid, p_login text)
+returns text
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_casa uuid;
+  v_login text;
+begin
+  v_casa := public.cf_casa_do_usuario();
+  if v_casa is null or not public.cf_e_admin(v_casa) then
+    raise exception 'Apenas Administradores podem alterar o usuário de login.';
+  end if;
+  if not exists (
+    select 1 from public.casas_membros
+    where casa_id = v_casa and usuario_id = p_usuario
+  ) then
+    raise exception 'Pessoa não encontrada nesta casa.';
+  end if;
+
+  v_login := public.cf_normalizar_login(p_login);
+  if v_login is null or length(v_login) < 3 or length(v_login) > 20 then
+    raise exception 'O usuário deve ter de 3 a 20 caracteres (letras, números, ponto, hífen ou _).';
+  end if;
+  if exists (
+    select 1 from public.logins where login = v_login and usuario_id <> p_usuario
+  ) then
+    raise exception 'Este usuário de login já está em uso.';
+  end if;
+
+  insert into public.logins (usuario_id, login)
+  values (p_usuario, v_login)
+  on conflict (usuario_id) do update
+    set login = excluded.login, atualizado_em = now();
+
+  return v_login;
+end;
+$$;
+
+create or replace function public.cf_alterar_cargo(p_usuario uuid, p_cargo text)
+returns void
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_casa uuid;
+  v_alvo text;
+begin
+  if p_cargo not in ('administrador', 'membro') then
+    raise exception 'Cargo inválido.';
+  end if;
+
+  v_casa := public.cf_casa_do_usuario();
+  if v_casa is null or not public.cf_e_admin(v_casa) then
+    raise exception 'Apenas Administradores podem alterar cargos.';
+  end if;
+  if p_usuario = auth.uid() then
+    raise exception 'Você não pode alterar o próprio cargo.';
+  end if;
+
+  select papel into v_alvo
+  from public.casas_membros
+  where casa_id = v_casa and usuario_id = p_usuario;
+
+  if v_alvo is null then
+    raise exception 'Pessoa não encontrada nesta casa.';
+  end if;
+  if v_alvo = 'dono' then
+    raise exception 'O dono da casa é sempre Administrador.';
+  end if;
+  if v_alvo = 'administrador' and not public.cf_sou_dono(v_casa) then
+    raise exception 'Somente o dono da casa pode alterar o cargo de outro Administrador.';
+  end if;
+
+  update public.casas_membros
+     set papel = p_cargo
+   where casa_id = v_casa and usuario_id = p_usuario;
+end;
+$$;
+
+-- Coloca uma pessoa (criada pelo Administrador) na casa atual.
+create or replace function public.cf_adicionar_membro(p_usuario uuid, p_nome text default null)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_casa uuid;
+  v_atual uuid;
+  v_tem_dados boolean;
+begin
+  v_casa := public.cf_casa_do_usuario();
+  if v_casa is null or not public.cf_e_admin(v_casa) then
+    raise exception 'Apenas Administradores podem adicionar pessoas.';
+  end if;
+
+  select casa_id into v_atual
+  from public.casas_membros
+  where usuario_id = p_usuario
+  limit 1;
+
+  if v_atual = v_casa then
+    update public.casas_membros
+       set nome = coalesce(nullif(btrim(coalesce(p_nome, '')), ''), nome)
+     where casa_id = v_casa and usuario_id = p_usuario;
+    return v_casa;
+  end if;
+
+  if v_atual is not null then
+    if (select count(*) from public.casas_membros where casa_id = v_atual) > 1 then
+      raise exception 'Essa pessoa já participa de outra casa.';
+    end if;
+
+    select exists (select 1 from public.transacoes where casa_id = v_atual)
+        or exists (select 1 from public.receitas where casa_id = v_atual)
+        or exists (select 1 from public.cartoes where casa_id = v_atual)
+        or exists (select 1 from public.contas_fixas where casa_id = v_atual)
+        or exists (select 1 from public.reserva_movimentos where casa_id = v_atual)
+    into v_tem_dados;
+    if v_tem_dados then
+      raise exception 'Essa pessoa já tem dados em outra casa.';
+    end if;
+
+    delete from public.casas_membros where usuario_id = p_usuario;
+    delete from public.casas where id = v_atual;
+  end if;
+
+  insert into public.casas_membros (casa_id, usuario_id, papel, nome)
+  values (v_casa, p_usuario, 'membro', nullif(btrim(coalesce(p_nome, '')), ''));
+
+  return v_casa;
+end;
+$$;
+
+-- Limpa em lote o que veio da planilha (somente Administrador).
+create or replace function public.cf_limpar_importados()
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_casa uuid;
+  v_transacoes integer := 0;
+  v_receitas integer := 0;
+begin
+  v_casa := public.cf_casa_do_usuario();
+  if v_casa is null or not public.cf_e_admin(v_casa) then
+    raise exception 'Apenas Administradores podem limpar os dados importados.';
+  end if;
+
+  delete from public.transacoes where casa_id = v_casa and importado = true;
+  get diagnostics v_transacoes = row_count;
+
+  delete from public.receitas where casa_id = v_casa and importado = true;
+  get diagnostics v_receitas = row_count;
+
+  return jsonb_build_object('transacoes', v_transacoes, 'receitas', v_receitas);
+end;
+$$;
 revoke all on function public.cf_garantir_casa() from public;
 revoke all on function public.cf_garantir_casa_para(uuid) from public;
 revoke all on function public.cf_semear_categorias(uuid, uuid) from public;
+revoke all on function public.cf_garantir_login(uuid, text) from public;
 revoke all on function public.cf_membros_da_casa() from public;
+revoke all on function public.cf_sou_administrador() from public;
+revoke all on function public.cf_login_disponivel(text) from public;
+revoke all on function public.cf_login_para_email(text) from public;
 revoke all on function public.cf_entrar_na_casa(text, text) from public;
 revoke all on function public.cf_sair_da_casa() from public;
 revoke all on function public.cf_renovar_convite() from public;
 revoke all on function public.cf_remover_membro(uuid) from public;
+revoke all on function public.cf_renomear_login(uuid, text) from public;
+revoke all on function public.cf_alterar_cargo(uuid, text) from public;
+revoke all on function public.cf_adicionar_membro(uuid, text) from public;
+revoke all on function public.cf_limpar_importados() from public;
 
 grant execute on function public.cf_garantir_casa() to authenticated;
 grant execute on function public.cf_membros_da_casa() to authenticated;
+grant execute on function public.cf_sou_administrador() to authenticated;
+grant execute on function public.cf_login_disponivel(text) to authenticated;
+grant execute on function public.cf_login_para_email(text) to anon, authenticated;
 grant execute on function public.cf_entrar_na_casa(text, text) to authenticated;
 grant execute on function public.cf_sair_da_casa() to authenticated;
 grant execute on function public.cf_renovar_convite() to authenticated;
 grant execute on function public.cf_remover_membro(uuid) to authenticated;
+grant execute on function public.cf_renomear_login(uuid, text) to authenticated;
+grant execute on function public.cf_alterar_cargo(uuid, text) to authenticated;
+grant execute on function public.cf_adicionar_membro(uuid, text) to authenticated;
+grant execute on function public.cf_limpar_importados() to authenticated;
 
 -- 10. Anexos (Storage) -----------------------------------------------------
 -- Balde privado. O caminho é "<casa_id>/<arquivo>"; só membros da casa acessam.
@@ -777,7 +1177,9 @@ create policy cf_anexos_apagar on storage.objects
 
 -- ===========================================================================
 -- Depois de rodar:
---   1. crie seu usuário em Authentication > Users e entre no app;
---   2. em Configurações > Casa, copie o código de convite;
---   3. no aparelho da outra pessoa, entre com a conta dela e use o código.
+--   1. crie o primeiro usuário em Authentication > Users e entre no app;
+--   2. em Configurações > Casa, use "Nova pessoa" para criar os demais
+--      (com usuário, senha e cargo) ou copie o código de convite;
+--   3. para criar pessoas pelo app, deixe a confirmação de e-mail desligada
+--      em Authentication > Providers > Email.
 -- ===========================================================================

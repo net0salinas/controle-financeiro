@@ -2,11 +2,14 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
+import type { SupabaseClient } from '@supabase/supabase-js';
 import ModalData from './ModalData';
 import SeletorMes from './SeletorMes';
+import AutorizacaoModal from './AutorizacaoModal';
 import { IconeAnexo, IconeExcluir, IconePagamento } from './icones';
 import { atualizarTransacao, excluirTransacao, novaTransacao } from '@/lib/repos';
 import { abrirAnexo, enviarAnexo } from '@/lib/anexos';
+import { excluirComAutorizacao } from '@/lib/autorizacao';
 import { formatarData, hojeISO, mesAtual, mesDe, moeda, nomeMes, nomeMesCurto, paraNumero } from '@/lib/formato';
 import type { DadosApp } from '@/lib/useDados';
 import type { FormaPagamento, Transacao } from '@/lib/tipos';
@@ -21,7 +24,20 @@ const TAMANHO_MAXIMO_ANEXO = 15 * 1024 * 1024;
 
 type Cobranca = { ids: string[]; titulo: string; detalhe: string };
 
-export default function MercadoView({ dados }: { dados: DadosApp }) {
+type PedidoExclusao = {
+  descricao: string;
+  tabela: string;
+  registroId: string;
+  executar: (cliente: SupabaseClient) => Promise<void>;
+};
+
+export default function MercadoView({
+  dados,
+  souAdministrador
+}: {
+  dados: DadosApp;
+  souAdministrador: boolean;
+}) {
   const [mes, setMes] = useState(mesAtual());
   const [data, setData] = useState(hojeISO());
   const [valor, setValor] = useState('');
@@ -32,6 +48,7 @@ export default function MercadoView({ dados }: { dados: DadosApp }) {
   const [aviso, setAviso] = useState('');
   const [mensagem, setMensagem] = useState('');
   const [pagando, setPagando] = useState<Cobranca | null>(null);
+  const [pedido, setPedido] = useState<PedidoExclusao | null>(null);
 
   const notas = useMemo(() => dados.transacoes.filter((t) => t.notaMercado), [dados.transacoes]);
 
@@ -166,9 +183,33 @@ export default function MercadoView({ dados }: { dados: DadosApp }) {
   }
 
   async function remover(t: Transacao) {
-    if (!window.confirm(`Excluir a nota de ${moeda(t.valor)} (${formatarData(t.data)})?`)) return;
-    await excluirTransacao(t.id);
+    if (souAdministrador) {
+      if (!window.confirm(`Excluir a nota de ${moeda(t.valor)} (${formatarData(t.data)})?`)) return;
+      try {
+        await excluirTransacao(t.id);
+        await dados.recarregar();
+      } catch (falha) {
+        setMensagem(falha instanceof Error ? falha.message : String(falha));
+      }
+      return;
+    }
+    setPedido({
+      descricao: `Excluir a nota de ${moeda(t.valor)} (${formatarData(t.data)})`,
+      tabela: 'transacoes',
+      registroId: t.id,
+      executar: async (cliente) => {
+        const { error } = await cliente.from('transacoes').delete().eq('id', t.id);
+        if (error) throw new Error(error.message);
+      }
+    });
+  }
+
+  async function autorizar(login: string, senha: string) {
+    if (!pedido) return;
+    await excluirComAutorizacao({ login, senha, ...pedido });
+    setPedido(null);
     await dados.recarregar();
+    setMensagem('Exclusão autorizada e registrada.');
   }
 
   async function verNota(t: Transacao) {
@@ -415,6 +456,14 @@ export default function MercadoView({ dados }: { dados: DadosApp }) {
           formaInicial="pix"
           onConfirmar={pagar}
           onFechar={() => setPagando(null)}
+        />
+      ) : null}
+
+      {pedido ? (
+        <AutorizacaoModal
+          descricao={pedido.descricao}
+          onAutorizar={autorizar}
+          onFechar={() => setPedido(null)}
         />
       ) : null}
     </section>
