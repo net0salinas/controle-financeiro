@@ -21,6 +21,7 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
   const [mes, setMes] = useState(mesAtual());
   const [tipo, setTipo] = useState<'salario' | 'va' | 'vale' | 'outro'>('salario');
   const [descricao, setDescricao] = useState('');
+  const [pessoa, setPessoa] = useState('');
   const [valor, setValor] = useState('');
   const [data, setData] = useState(hojeISO());
   const [salvando, setSalvando] = useState(false);
@@ -52,11 +53,13 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
       await novaReceita({
         tipo,
         descricao: descricao.trim() || null,
+        pessoa: pessoa.trim() || null,
         valor: valorNumero,
         dataPrevista: data,
         dataRecebida: null
       });
       setDescricao('');
+      setPessoa('');
       setValor('');
       await dados.recarregar();
       setMensagem('Entrada cadastrada.');
@@ -109,9 +112,17 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
               ))}
             </select>
           </label>
+          <label className="campo curto">
+            <span>Quem recebeu</span>
+            <input
+              value={pessoa}
+              onChange={(e) => setPessoa(e.target.value)}
+              placeholder="Ex.: Beatriz"
+            />
+          </label>
           <label className="campo">
             <span>Descrição</span>
-            <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Opcional" />
+            <input value={descricao} onChange={(e) => setDescricao(e.target.value)} placeholder="Ex.: Pagamento" />
           </label>
           <label className="campo curto">
             <span>Valor (R$)</span>
@@ -139,6 +150,7 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
               <tr>
                 <th>Tipo</th>
                 <th>Descrição</th>
+                <th>Quem recebeu</th>
                 <th>Prevista</th>
                 <th>Recebida</th>
                 <th className="num">Valor</th>
@@ -150,6 +162,7 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
                 <tr key={r.id}>
                   <td>{TIPOS.find((t) => t.valor === r.tipo)?.rotulo ?? 'Outro'}</td>
                   <td>{r.descricao || '—'}</td>
+                  <td>{r.pessoa || '—'}</td>
                   <td>{formatarData(r.dataPrevista)}</td>
                   <td>
                     {r.dataRecebida ? (
@@ -194,7 +207,9 @@ export default function ReceitasView({ dados }: { dados: DadosApp }) {
       {recebendo ? (
         <ModalData
           titulo="Registrar recebimento"
-          descricao={`${recebendo.descricao || 'Entrada'} · ${moeda(recebendo.valor)}`}
+          descricao={`${recebendo.descricao || 'Entrada'} · ${moeda(recebendo.valor)}${
+            recebendo.pessoa ? ` · Recebido por ${recebendo.pessoa}` : ''
+          }`}
           rotulo="Data do recebimento"
           inicial={hojeISO()}
           textoConfirmar="Confirmar recebimento"

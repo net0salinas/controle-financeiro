@@ -10,6 +10,7 @@ const {
   Menu,
   Tray,
   dialog,
+  ipcMain,
   nativeImage,
   protocol,
   shell
@@ -125,6 +126,7 @@ function criarJanela() {
     show: false,
     autoHideMenuBar: true,
     webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true
@@ -393,6 +395,12 @@ async function verificarAtualizacoes(manual) {
     }
   }
 }
+
+ipcMain.handle('valdas:versao', () => app.getVersion());
+ipcMain.handle('valdas:buscar-atualizacao', async () => {
+  await verificarAtualizacoes(true);
+  return true;
+});
 
 app.on('before-quit', () => {
   saindo = true;

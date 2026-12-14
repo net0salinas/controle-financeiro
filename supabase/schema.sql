@@ -213,6 +213,7 @@ alter table public.transacoes add column if not exists anexo_nome text;
 alter table public.transacoes add column if not exists anexo_caminho text;
 alter table public.transacoes add column if not exists importado boolean not null default false;
 alter table public.receitas add column if not exists importado boolean not null default false;
+alter table public.receitas add column if not exists pessoa text;
 
 -- 3. Índices ---------------------------------------------------------------
 create index if not exists transacoes_usuario_data_idx on public.transacoes (usuario_id, data desc);

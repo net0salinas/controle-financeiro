@@ -5,3 +5,5 @@ out/
 .env*.local
 *.log
 dist/
+
+tsconfig.tsbuildinfo

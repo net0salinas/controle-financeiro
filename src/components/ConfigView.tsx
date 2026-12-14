@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import ImportarPlanilha from './ImportarPlanilha';
 import LimparModal from './LimparModal';
@@ -28,9 +28,20 @@ import type { DadosApp } from '@/lib/useDados';
 
 type Props = { conta: Conta; dados: DadosApp; onSair: () => Promise<void> };
 
+declare global {
+  interface Window {
+    valdasDesktop?: {
+      versao: () => Promise<string>;
+      buscarAtualizacao: () => Promise<boolean>;
+    };
+  }
+}
+
 export default function ConfigView({ conta, dados, onSair }: Props) {
   const [mensagem, setMensagem] = useState('');
   const [sincronizandoAgora, setSincronizandoAgora] = useState(false);
+  const [versaoApp, setVersaoApp] = useState('');
+  const [verificandoAtualizacao, setVerificandoAtualizacao] = useState(false);
   const [nomeCategoria, setNomeCategoria] = useState('');
   const [corCategoria, setCorCategoria] = useState('#2457c5');
   const [tipoCategoria, setTipoCategoria] = useState<'despesa' | 'receita'>('despesa');
@@ -73,6 +84,33 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
     dados.receitas.filter((r) => mesDe(r.dataRecebida ?? r.dataPrevista) === chave).length;
   const nomeDoMembro = (id: string) =>
     casa?.membros.find((m) => m.usuarioId === id)?.nome ?? 'alguém';
+
+  useEffect(() => {
+    const ponte = typeof window === 'undefined' ? undefined : window.valdasDesktop;
+    if (!ponte) return;
+    ponte
+      .versao()
+      .then((versao) => setVersaoApp(versao))
+      .catch(() => undefined);
+  }, []);
+
+  async function buscarAtualizacao() {
+    const ponte = typeof window === 'undefined' ? undefined : window.valdasDesktop;
+    if (!ponte) {
+      window.alert('Disponível apenas no aplicativo instalado para Windows.');
+      return;
+    }
+    setVerificandoAtualizacao(true);
+    try {
+      await ponte.buscarAtualizacao();
+    } catch (falha) {
+      window.alert(
+        `Não foi possível verificar atualizações: ${falha instanceof Error ? falha.message : String(falha)}`
+      );
+    } finally {
+      setVerificandoAtualizacao(false);
+    }
+  }
 
   async function criarCategoria(evento: FormEvent) {
     evento.preventDefault();
@@ -587,6 +625,27 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
           </div>
         </article>
       </div>
+
+      <article className="painel">
+        <div className="painel-cabecalho">
+          <h2>Atualizações do aplicativo</h2>
+          {versaoApp ? <span className="muted">Versão {versaoApp}</span> : null}
+        </div>
+        <p className="muted">
+          Verifica se há uma versão mais recente do Valdas para Windows publicada no GitHub. Se houver,
+          você pode baixar e instalar na hora.
+        </p>
+        <div className="acoes-form">
+          <button
+            className="secundario"
+            type="button"
+            onClick={() => void buscarAtualizacao()}
+            disabled={verificandoAtualizacao}
+          >
+            {verificandoAtualizacao ? 'Verificando...' : 'Buscar atualização'}
+          </button>
+        </div>
+      </article>
 
       <article className="painel">
         <div className="painel-cabecalho">

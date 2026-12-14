@@ -93,6 +93,7 @@ export type Receita = {
   id: string;
   tipo: 'salario' | 'va' | 'vale' | 'outro';
   descricao: string | null;
+  pessoa: string | null;
   valor: number;
   dataPrevista: string;
   dataRecebida: string | null;

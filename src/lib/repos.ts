@@ -113,6 +113,7 @@ const paraReceita = (l: Linha): Receita => ({
   id: txt(l.id),
   tipo: (txt(l.tipo) || 'outro') as Receita['tipo'],
   descricao: nulo(l.descricao),
+  pessoa: nulo(l.pessoa),
   valor: num(l.valor),
   dataPrevista: txt(l.data_prevista).slice(0, 10),
   dataRecebida: l.data_recebida ? txt(l.data_recebida).slice(0, 10) : null,
@@ -413,6 +414,7 @@ export const novaReceita = (dados: Omit<Receita, 'id'>) =>
     id: crypto.randomUUID(),
     tipo: dados.tipo,
     descricao: dados.descricao,
+    pessoa: dados.pessoa ?? null,
     valor: dados.valor,
     data_prevista: dados.dataPrevista,
     data_recebida: dados.dataRecebida
@@ -487,6 +489,7 @@ export const atualizarReceita = (id: string, dados: Partial<Omit<Receita, 'id'>>
   if (dados.dataRecebida !== undefined) linha.data_recebida = dados.dataRecebida;
   if (dados.valor !== undefined) linha.valor = dados.valor;
   if (dados.descricao !== undefined) linha.descricao = dados.descricao;
+  if (dados.pessoa !== undefined) linha.pessoa = dados.pessoa;
   return gravar('receitas', 'update', linha);
 };
 
