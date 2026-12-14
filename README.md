@@ -5,7 +5,7 @@ ciclo, contas fixas, entradas (salário, vale, VA) e relatórios. Feito em
 **Next.js** (export estático) com **Supabase** como banco — a mesma base serve
 para a web, para o PWA no celular e, depois, para o aplicativo desktop.
 
-- Versão: **1.15.0**
+- Versão: **1.15.1**
 - Sem bibliotecas de UI, gráficos ou formulários: só Next.js, React e o cliente
   do Supabase.
 - Funciona offline: as alterações entram em uma fila local e são enviadas quando
@@ -143,11 +143,21 @@ reserva, abre a janela **“Autorização necessária”**.
 
 ### Importação só para Administrador
 
-O painel **Importar planilha** aparece apenas para Administradores. Ao lado dele,
-em **Configurações → Dados**, o botão **Limpar dados importados** apaga em lote os
-lançamentos e entradas que vieram da planilha (categorias e cartões ficam). O
-botão mostra a quantidade antes de apagar e pede confirmação. Depois de limpar, é
-só reimportar o arquivo — os códigos das linhas não mudam, então nada duplica.
+O painel **Importar planilha** aparece apenas para Administradores. Em
+**Configurações → Dados** existem dois botões, também exclusivos do
+Administrador:
+
+- **Apagar lançamentos (N)** — abre uma janela para escolher **Um período**
+  (mês e ano) ou **Tudo**. Mostra quantos registros serão apagados, pede para
+  digitar **APAGAR** e remove lançamentos e entradas (inclusive notas do mercado).
+  Categorias, cartões, contas fixas e a reserva ficam.
+- **Limpar dados importados (N)** — apaga somente o que veio da planilha. O botão
+  mostra a quantidade antes de apagar e pede confirmação.
+
+Os dois botões aparecem **somente para Administradores**.
+
+Depois de limpar, é só reimportar o arquivo — os códigos das linhas não mudam,
+então nada duplica.
 
 ### Anexos e Pix
 

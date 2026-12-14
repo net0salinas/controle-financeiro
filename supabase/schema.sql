@@ -1096,6 +1096,57 @@ begin
   return jsonb_build_object('transacoes', v_transacoes, 'receitas', v_receitas);
 end;
 $$;
+
+-- Apaga lançamentos e entradas da casa. Sem p_mes, apaga tudo; com p_mes
+-- ("yyyy-mm"), apaga somente aquele mês. Categorias, cartões, contas fixas e
+-- reserva são mantidos.
+drop function if exists public.cf_limpar_lancamentos();
+create or replace function public.cf_limpar_lancamentos(p_mes text default null)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_casa uuid;
+  v_transacoes integer := 0;
+  v_receitas integer := 0;
+  v_inicio date;
+  v_fim date;
+begin
+  v_casa := public.cf_casa_do_usuario();
+  if v_casa is null or not public.cf_e_admin(v_casa) then
+    raise exception 'Apenas Administradores podem limpar os lançamentos.';
+  end if;
+
+  if p_mes is not null and p_mes <> '' and p_mes !~ '^\d{4}-(0[1-9]|1[0-2])$' then
+    raise exception 'Mês inválido.';
+  end if;
+
+  if p_mes is null or p_mes = '' then
+    delete from public.transacoes where casa_id = v_casa;
+    get diagnostics v_transacoes = row_count;
+
+    delete from public.receitas where casa_id = v_casa;
+    get diagnostics v_receitas = row_count;
+  else
+    v_inicio := (p_mes || '-01')::date;
+    v_fim := (v_inicio + interval '1 month')::date;
+
+    delete from public.transacoes
+     where casa_id = v_casa and data >= v_inicio and data < v_fim;
+    get diagnostics v_transacoes = row_count;
+
+    delete from public.receitas
+     where casa_id = v_casa
+       and coalesce(data_recebida, data_prevista) >= v_inicio
+       and coalesce(data_recebida, data_prevista) < v_fim;
+    get diagnostics v_receitas = row_count;
+  end if;
+
+  return jsonb_build_object('transacoes', v_transacoes, 'receitas', v_receitas);
+end;
+$$;
 revoke all on function public.cf_garantir_casa() from public;
 revoke all on function public.cf_garantir_casa_para(uuid) from public;
 revoke all on function public.cf_semear_categorias(uuid, uuid) from public;
@@ -1112,6 +1163,7 @@ revoke all on function public.cf_renomear_login(uuid, text) from public;
 revoke all on function public.cf_alterar_cargo(uuid, text) from public;
 revoke all on function public.cf_adicionar_membro(uuid, text) from public;
 revoke all on function public.cf_limpar_importados() from public;
+revoke all on function public.cf_limpar_lancamentos(text) from public;
 
 grant execute on function public.cf_garantir_casa() to authenticated;
 grant execute on function public.cf_membros_da_casa() to authenticated;
@@ -1126,6 +1178,7 @@ grant execute on function public.cf_renomear_login(uuid, text) to authenticated;
 grant execute on function public.cf_alterar_cargo(uuid, text) to authenticated;
 grant execute on function public.cf_adicionar_membro(uuid, text) to authenticated;
 grant execute on function public.cf_limpar_importados() to authenticated;
+grant execute on function public.cf_limpar_lancamentos(text) to authenticated;
 
 -- 10. Anexos (Storage) -----------------------------------------------------
 -- Balde privado. O caminho é "<casa_id>/<arquivo>"; só membros da casa acessam.

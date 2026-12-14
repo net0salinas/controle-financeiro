@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 import ImportarPlanilha from './ImportarPlanilha';
+import LimparModal from './LimparModal';
 import {
   alterarCargo,
   entrarNaCasa,
   limparCacheDados,
   limparImportados,
+  limparLancamentos,
   novaCategoria,
   removerMembro,
   renovarConvite,
@@ -18,7 +20,7 @@ import {
 import { criarUsuario } from '@/lib/usuarios';
 import { contarAnexosPendentes, enviarAnexosPendentes } from '@/lib/anexos';
 import { copiarTexto } from '@/lib/clipboard';
-import { formatarData } from '@/lib/formato';
+import { formatarData, mesAtual, mesDe } from '@/lib/formato';
 import { IconeEditar, IconeExcluir } from './icones';
 import { lerConfig, limparConfig } from '@/lib/supabase';
 import type { Conta, Membro } from '@/lib/tipos';
@@ -43,6 +45,7 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
   const [criando, setCriando] = useState(false);
   const [mensagemUsuario, setMensagemUsuario] = useState('');
   const [limpando, setLimpando] = useState(false);
+  const [limpezaAberta, setLimpezaAberta] = useState(false);
   const config = typeof window === 'undefined' ? null : lerConfig();
 
   const casa = dados.casa;
@@ -53,6 +56,21 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
   const importados =
     dados.transacoes.filter((t) => t.importado).length +
     dados.receitas.filter((r) => r.importado).length;
+  const totalRegistros = dados.transacoes.length + dados.receitas.length;
+  const anosLancamentos = [
+    ...new Set([
+      ...dados.transacoes.map((t) => t.data.slice(0, 4)),
+      ...dados.receitas.map((r) => (r.dataRecebida ?? r.dataPrevista).slice(0, 4)),
+      String(new Date().getFullYear()),
+      mesAtual().slice(0, 4)
+    ])
+  ]
+    .filter(Boolean)
+    .sort()
+    .reverse();
+  const contarMes = (chave: string) =>
+    dados.transacoes.filter((t) => mesDe(t.data) === chave).length +
+    dados.receitas.filter((r) => mesDe(r.dataRecebida ?? r.dataPrevista) === chave).length;
   const nomeDoMembro = (id: string) =>
     casa?.membros.find((m) => m.usuarioId === id)?.nome ?? 'alguém';
 
@@ -224,6 +242,15 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
     } finally {
       setLimpando(false);
     }
+  }
+
+  async function apagarLancamentos(mes: string | null) {
+    const resultado = await limparLancamentos(mes);
+    await dados.recarregar();
+    setLimpezaAberta(false);
+    setMensagem(
+      `Limpeza concluída: ${resultado.transacoes} lançamento(s) e ${resultado.receitas} entrada(s) removidos.`
+    );
   }
 
   function exportar() {
@@ -538,14 +565,24 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
               Limpar cópia local
             </button>
             {souAdministrador ? (
-              <button
-                className="secundario"
-                onClick={() => void limparDadosImportados()}
-                disabled={limpando || importados <= 0}
-                title="Apaga os lançamentos e entradas que vieram da planilha"
-              >
-                {limpando ? 'Limpando...' : `Limpar dados importados${importados ? ` (${importados})` : ''}`}
-              </button>
+              <>
+                <button
+                  className="secundario perigo"
+                  onClick={() => setLimpezaAberta(true)}
+                  disabled={totalRegistros <= 0}
+                  title="Apaga lançamentos e entradas de um período ou de tudo"
+                >
+                  Apagar lançamentos ({totalRegistros})
+                </button>
+                <button
+                  className="secundario"
+                  onClick={() => void limparDadosImportados()}
+                  disabled={limpando || importados <= 0}
+                  title="Apaga apenas os lançamentos e entradas que vieram da planilha"
+                >
+                  {limpando ? 'Limpando...' : `Limpar dados importados${importados ? ` (${importados})` : ''}`}
+                </button>
+              </>
             ) : null}
           </div>
         </article>
@@ -623,6 +660,17 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
           ))}
         </div>
       </article>
+
+      {limpezaAberta ? (
+        <LimparModal
+          mesInicial={mesAtual()}
+          anos={anosLancamentos}
+          totalTudo={totalRegistros}
+          contarMes={contarMes}
+          onConfirmar={apagarLancamentos}
+          onFechar={() => setLimpezaAberta(false)}
+        />
+      ) : null}
     </section>
   );
 }

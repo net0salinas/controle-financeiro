@@ -560,3 +560,6 @@ export const loginDisponivel = (login: string) =>
 
 export const limparImportados = () =>
   chamarRpc<{ transacoes: number; receitas: number }>('cf_limpar_importados');
+
+export const limparLancamentos = (mes: string | null = null) =>
+  chamarRpc<{ transacoes: number; receitas: number }>('cf_limpar_lancamentos', { p_mes: mes });

@@ -125,6 +125,8 @@ h1, h2, h3, p { margin: 0; }
   border-radius: 9px; padding: 9px 14px; cursor: pointer;
 }
 .secundario:hover { border-color: var(--azul); color: var(--azul); }
+.secundario.perigo { color: var(--vermelho); border-color: #f0c4c9; }
+.secundario.perigo:hover { background: #fdf3f4; border-color: var(--vermelho); color: var(--vermelho); }
 .texto { background: none; border: 0; color: var(--azul); cursor: pointer; padding: 2px 4px; font-size: 13px; }
 .texto.perigo { color: var(--vermelho); }
 
@@ -327,6 +329,16 @@ h1, h2, h3, p { margin: 0; }
   display: grid; gap: 12px; box-shadow: 0 24px 60px rgba(6, 18, 34, .3);
 }
 .modal h2 { font-size: 18px; color: var(--marinho); }
+.modal-largo { max-width: 480px; }
+.primario.perigo { background: var(--vermelho); }
+.primario.perigo:hover { background: #a32f3b; }
+.resumo-limpeza {
+  display: flex; align-items: baseline; gap: 8px;
+  background: #fdf3f4; border: 1px solid #f3c1c7; border-radius: 10px; padding: 10px 13px;
+}
+.resumo-limpeza strong { font-size: 22px; color: #b42318; }
+.resumo-limpeza span { font-size: 13px; color: #7a3b40; }
+.resumo-limpeza small { display: block; font-size: 11px; color: #a06a6f; }
 .campo textarea {
   background: #fff; border: 1px solid #d6deea; border-radius: 9px; padding: 9px 11px;
   color: var(--tinta); font: inherit; resize: vertical; min-height: 54px;
