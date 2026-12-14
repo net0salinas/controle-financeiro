@@ -1,0 +1,129 @@
+# Controle Financeiro
+
+Aplicativo pessoal de controle financeiro: lançamentos, cartões com fatura por
+ciclo, contas fixas, entradas (salário, vale, VA) e relatórios. Feito em
+**Next.js** (export estático) com **Supabase** como banco — a mesma base serve
+para a web, para o PWA no celular e, depois, para o aplicativo desktop.
+
+- Versão: **0.1.0**
+- Sem bibliotecas de UI, gráficos ou formulários: só Next.js, React e o cliente
+  do Supabase.
+- Funciona offline: as alterações entram em uma fila local e são enviadas quando
+  a conexão volta.
+
+## 1. Criar o banco
+
+No projeto do Supabase, abra **Database → SQL Editor**, cole o arquivo
+`supabase/schema.sql` e execute. Ele cria:
+
+- `categorias`, `cartoes`, `contas_fixas`, `transacoes`, `receitas`;
+- índices, gatilho de `atualizado_em` e RLS (cada usuário só vê o que é seu);
+- categorias padrão para cada novo usuário.
+
+Depois crie seu usuário em **Authentication → Users** (e-mail e senha).
+
+## 2. Configurar o aplicativo
+
+Copie `.env.local.example` para `.env.local` e preencha:
+
+```env
+NEXT_PUBLIC_SUPABASE_URL=https://seu-projeto.supabase.co
+NEXT_PUBLIC_SUPABASE_ANON_KEY=sb_publishable_...
+```
+
+Sem essas variáveis, o próprio aplicativo pede a URL e a chave na primeira tela
+e guarda no aparelho (útil no desktop/portátil).
+
+## 3. Rodar
+
+```bash
+npm install
+npm run dev
+```
+
+Abre em `http://localhost:3000`.
+
+Para gerar a versão estática (web/PWA/desktop):
+
+```bash
+npm run build
+```
+
+O resultado fica em `out/`.
+
+## Como funciona
+
+### Lançamentos
+
+Um formulário único: data, descrição, valor, categoria, forma de pagamento,
+situação (pago/a pagar) e parcelas. Ao informar **N parcelas**, o aplicativo cria
+as N transações, uma por mês, vinculadas pelo mesmo grupo — e mostra `2/6` na
+lista.
+
+### Cartões e faturas
+
+Cada cartão tem dia de fechamento e de vencimento. A fatura é calculada por
+**ciclo**: compras do dia seguinte ao fechamento anterior até o fechamento do mês,
+com o vencimento no mês do fechamento (ou no seguinte, quando o dia de
+vencimento é menor que o de fechamento). A tela mostra a fatura atual, os itens
+do ciclo e a **projeção das próximas três faturas**.
+
+### Contas fixas
+
+Cadastre uma vez (nome, valor, dia do vencimento). O botão **Lançar contas do
+mês** cria as transações pendentes do mês, sem duplicar as que já existem
+(controle por `conta_fixa_id`).
+
+### Entradas
+
+Salário, VA, vale e outros. Cada entrada tem data prevista e data recebida; o
+painel usa a recebida quando existe.
+
+### Fila offline
+
+- Toda gravação tenta a nuvem. Sem internet, entra na fila local
+  (`localStorage`, chave `cf:fila`) e a tela continua funcionando com a cópia
+  local.
+- Quando a conexão volta (ou a cada 60 s), a fila é enviada em ordem. Como cada
+  registro já tem UUID, reenviar não duplica nada (`upsert` por `id`).
+- O topo mostra quantas alterações estão pendentes.
+
+## Estrutura
+
+```
+src/
+├── app/            layout, página e o CSS único (ui.css)
+├── components/     telas (Painel, Lançamentos, Cartões, Fixas, Entradas,
+│                   Relatórios, Configurações) e a casca (AppShell)
+└── lib/
+    ├── tipos.ts        tipos do domínio
+    ├── formato.ts      datas, moeda e mês
+    ├── calculos.ts     ciclo de fatura, resumo do mês, vencimentos
+    ├── supabase.ts     cliente e configuração
+    ├── fila.ts         fila offline
+    ├── repos.ts        acesso aos dados (único ponto que fala com o banco)
+    └── useDados.ts     estado, cache e sincronização
+supabase/schema.sql     banco (tabelas, RLS, categorias padrão)
+public/                 manifest e ícone do PWA
+```
+
+## Decisões técnicas
+
+- **Export estático** (`output: 'export'`): o mesmo build serve na web e dentro
+  do Electron depois, sem servidor Node.
+- **Nenhuma biblioteca de UI**: CSS próprio, gráficos em barras feitos com CSS.
+- **Um único ponto de acesso a dados** (`repos.ts`): a interface nunca chama o
+  Supabase direto, o que facilita trocar de banco ou adicionar sincronização.
+- **RLS no banco**: a segurança não depende do código do cliente.
+
+## Próximas fases
+
+1. **Importação da planilha 2026** (XLSX) para trazer o histórico.
+2. **Desktop (Electron)**: empacotar o `out/` com instalador NSIS, ícone na
+   bandeja e alertas de vencimento.
+3. **PWA**: publicar e permitir "instalar" no celular, com lançamento rápido.
+4. **Notificações** de vencimento e comparativos anuais.
+
+## Licença
+
+Uso pessoal. Todos os direitos reservados ao autor.

@@ -1,0 +1,121 @@
+'use client';
+
+import { useState } from 'react';
+import CartoesView from './CartoesView';
+import ConfigView from './ConfigView';
+import FixasView from './FixasView';
+import PainelView from './PainelView';
+import ReceitasView from './ReceitasView';
+import RelatoriosView from './RelatoriosView';
+import TransacoesView from './TransacoesView';
+import { useDados } from '@/lib/useDados';
+import type { Conta } from '@/lib/tipos';
+
+type Pagina = 'painel' | 'lancamentos' | 'cartoes' | 'fixas' | 'receitas' | 'relatorios' | 'config';
+
+const MENU: { chave: Pagina; rotulo: string; icone: string }[] = [
+  { chave: 'painel', rotulo: 'Painel', icone: '▦' },
+  { chave: 'lancamentos', rotulo: 'Lançamentos', icone: '◎' },
+  { chave: 'cartoes', rotulo: 'Cartões', icone: '▭' },
+  { chave: 'fixas', rotulo: 'Contas fixas', icone: '⌂' },
+  { chave: 'receitas', rotulo: 'Entradas', icone: '↑' },
+  { chave: 'relatorios', rotulo: 'Relatórios', icone: '▤' },
+  { chave: 'config', rotulo: 'Configurações', icone: '⚙' }
+];
+
+const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
+  painel: { titulo: 'Painel', subtitulo: 'Visão do mês, vencimentos e gastos por categoria.' },
+  lancamentos: { titulo: 'Lançamentos', subtitulo: 'Registre e acompanhe as saídas do dia a dia.' },
+  cartoes: { titulo: 'Cartões', subtitulo: 'Fatura atual, compras do ciclo e próximas faturas.' },
+  fixas: { titulo: 'Contas fixas', subtitulo: 'Aluguel, condomínio, faculdade e contas recorrentes.' },
+  receitas: { titulo: 'Entradas', subtitulo: 'Salário, vale, VA e outros recebimentos.' },
+  relatorios: { titulo: 'Relatórios', subtitulo: 'Comparativo por categoria e evolução do ano.' },
+  config: { titulo: 'Configurações', subtitulo: 'Conta, exportação de dados e conexão.' }
+};
+
+type Props = { conta: Conta; onSair: () => Promise<void> };
+
+export default function AppShell({ conta, onSair }: Props) {
+  const [pagina, setPagina] = useState<Pagina>('painel');
+  const [menuAberto, setMenuAberto] = useState(false);
+  const dados = useDados(true);
+  const titulo = TITULOS[pagina];
+
+  function abrir(destino: Pagina) {
+    setPagina(destino);
+    setMenuAberto(false);
+  }
+
+  return (
+    <div className="app">
+      <aside className={menuAberto ? 'menu aberto' : 'menu'}>
+        <div className="marca-app">
+          <span className="logo">CF</span>
+          <div>
+            <strong>Controle Financeiro</strong>
+            <small>Pessoal</small>
+          </div>
+        </div>
+
+        <nav>
+          {MENU.map((item) => (
+            <button
+              key={item.chave}
+              className={pagina === item.chave ? 'nav ativo' : 'nav'}
+              onClick={() => abrir(item.chave)}
+            >
+              <span className="icone">{item.icone}</span> {item.rotulo}
+              {item.chave === 'lancamentos' && dados.pendentes > 0 ? (
+                <em className="pendente">{dados.pendentes}</em>
+              ) : null}
+            </button>
+          ))}
+        </nav>
+
+        <div className="rodape-menu">
+          <div className="usuario">
+            <b>{conta.email}</b>
+            <small>{dados.online ? 'Conectado' : 'Sem conexão'}</small>
+          </div>
+          <button className="sair" onClick={() => void onSair()}>
+            Sair
+          </button>
+        </div>
+      </aside>
+
+      {menuAberto ? <button className="veu-menu" aria-label="Fechar menu" onClick={() => setMenuAberto(false)} /> : null}
+
+      <main className="conteudo">
+        <header className="topo">
+          <button className="menu-btn" onClick={() => setMenuAberto(true)} aria-label="Abrir menu">
+            ☰
+          </button>
+          <div>
+            <h1>{titulo.titulo}</h1>
+            <p>{titulo.subtitulo}</p>
+          </div>
+          <div className="topo-status">
+            {dados.pendentes > 0 ? (
+              <span className="selo pendente" title="Alterações aguardando conexão">
+                {dados.pendentes} pendente(s)
+              </span>
+            ) : null}
+            <span className={dados.online ? 'selo ok' : 'selo alerta'}>
+              {dados.online ? 'Nuvem' : 'Offline'}
+            </span>
+          </div>
+        </header>
+
+        {dados.erro ? <div className="faixa">{dados.erro}</div> : null}
+
+        {pagina === 'painel' ? <PainelView dados={dados} /> : null}
+        {pagina === 'lancamentos' ? <TransacoesView dados={dados} /> : null}
+        {pagina === 'cartoes' ? <CartoesView dados={dados} /> : null}
+        {pagina === 'fixas' ? <FixasView dados={dados} /> : null}
+        {pagina === 'receitas' ? <ReceitasView dados={dados} /> : null}
+        {pagina === 'relatorios' ? <RelatoriosView dados={dados} /> : null}
+        {pagina === 'config' ? <ConfigView conta={conta} dados={dados} onSair={onSair} /> : null}
+      </main>
+    </div>
+  );
+}

@@ -1,0 +1,345 @@
+// Acesso aos dados. A interface nunca fala com o Supabase: passa por aqui.
+// Sem internet, a gravação entra na fila local e o cache mantém a tela viva.
+import { obterCliente } from './supabase';
+import { enfileirar, lerFila, removerDaFila, tamanhoFila } from './fila';
+import type {
+  Acao,
+  Cartao,
+  Categoria,
+  ContaFixa,
+  FormaPagamento,
+  Receita,
+  StatusTransacao,
+  Tabela,
+  Transacao
+} from './tipos';
+
+type Linha = Record<string, unknown>;
+
+const cacheDe = (tabela: Tabela) => `cf:cache:${tabela}`;
+
+const num = (v: unknown): number => {
+  const n = Number(v);
+  return Number.isFinite(n) ? n : 0;
+};
+const txt = (v: unknown): string => (v === null || v === undefined ? '' : String(v));
+const nulo = (v: unknown): string | null =>
+  v === null || v === undefined || v === '' ? null : String(v);
+
+function lerCache(tabela: Tabela): Linha[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const texto = window.localStorage.getItem(cacheDe(tabela));
+    const lista = texto ? JSON.parse(texto) : [];
+    return Array.isArray(lista) ? (lista as Linha[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+function gravarCache(tabela: Tabela, linhas: Linha[]): void {
+  window.localStorage.setItem(cacheDe(tabela), JSON.stringify(linhas));
+}
+
+function aplicarNoCache(tabela: Tabela, acao: Acao, dados: Linha): void {
+  const lista = lerCache(tabela);
+  const id = String(dados.id ?? '');
+  if (acao === 'insert') {
+    if (!lista.some((item) => item.id === id)) lista.push(dados);
+  } else if (acao === 'update') {
+    const indice = lista.findIndex((item) => item.id === id);
+    if (indice >= 0) lista[indice] = { ...lista[indice], ...dados };
+    else lista.push(dados);
+  } else {
+    gravarCache(tabela, lista.filter((item) => item.id !== id));
+    return;
+  }
+  gravarCache(tabela, lista);
+}
+
+// --- conversões -------------------------------------------------------------
+
+const paraCategoria = (l: Linha): Categoria => ({
+  id: txt(l.id),
+  nome: txt(l.nome),
+  cor: txt(l.cor) || '#2457c5',
+  tipo: l.tipo === 'receita' ? 'receita' : 'despesa',
+  criadoEm: nulo(l.criado_em) ?? undefined,
+  atualizadoEm: nulo(l.atualizado_em) ?? undefined
+});
+
+const paraCartao = (l: Linha): Cartao => ({
+  id: txt(l.id),
+  nome: txt(l.nome),
+  banco: nulo(l.banco),
+  limite: l.limite === null || l.limite === undefined ? null : num(l.limite),
+  diaFechamento: num(l.dia_fechamento) || 1,
+  diaVencimento: num(l.dia_vencimento) || 10,
+  ativo: l.ativo !== false
+});
+
+const paraTransacao = (l: Linha): Transacao => ({
+  id: txt(l.id),
+  data: txt(l.data).slice(0, 10),
+  descricao: txt(l.descricao),
+  categoriaId: nulo(l.categoria_id),
+  valor: num(l.valor),
+  forma: (txt(l.forma) || 'pix') as FormaPagamento,
+  cartaoId: nulo(l.cartao_id),
+  status: (l.status === 'pago' ? 'pago' : 'pendente') as StatusTransacao,
+  parcelaNumero: l.parcela_numero === null || l.parcela_numero === undefined ? null : num(l.parcela_numero),
+  parcelaTotal: l.parcela_total === null || l.parcela_total === undefined ? null : num(l.parcela_total),
+  grupoParcela: nulo(l.grupo_parcela),
+  contaFixaId: nulo(l.conta_fixa_id),
+  observacoes: nulo(l.observacoes)
+});
+
+const paraReceita = (l: Linha): Receita => ({
+  id: txt(l.id),
+  tipo: (txt(l.tipo) || 'outro') as Receita['tipo'],
+  descricao: nulo(l.descricao),
+  valor: num(l.valor),
+  dataPrevista: txt(l.data_prevista).slice(0, 10),
+  dataRecebida: l.data_recebida ? txt(l.data_recebida).slice(0, 10) : null
+});
+
+const paraFixa = (l: Linha): ContaFixa => ({
+  id: txt(l.id),
+  nome: txt(l.nome),
+  categoriaId: nulo(l.categoria_id),
+  valor: num(l.valor),
+  diaVencimento: num(l.dia_vencimento) || 1,
+  ativo: l.ativo !== false
+});
+
+// --- leitura ----------------------------------------------------------------
+
+export type ConjuntoDados = {
+  categorias: Categoria[];
+  cartoes: Cartao[];
+  transacoes: Transacao[];
+  receitas: Receita[];
+  fixas: ContaFixa[];
+};
+
+const mapear = (bruto: {
+  categorias: Linha[];
+  cartoes: Linha[];
+  transacoes: Linha[];
+  receitas: Linha[];
+  fixas: Linha[];
+}): ConjuntoDados => ({
+  categorias: bruto.categorias.map(paraCategoria),
+  cartoes: bruto.cartoes.map(paraCartao),
+  transacoes: bruto.transacoes.map(paraTransacao),
+  receitas: bruto.receitas.map(paraReceita),
+  fixas: bruto.fixas.map(paraFixa)
+});
+
+export function carregarDoCache(): ConjuntoDados {
+  return mapear({
+    categorias: lerCache('categorias'),
+    cartoes: lerCache('cartoes'),
+    transacoes: lerCache('transacoes'),
+    receitas: lerCache('receitas'),
+    fixas: lerCache('contas_fixas')
+  });
+}
+
+export async function carregarTudo(): Promise<ConjuntoDados> {
+  const cliente = obterCliente();
+  const consulta = (tabela: Tabela) => cliente.from(tabela).select('*').order('criado_em', { ascending: true });
+  const [categorias, cartoes, transacoes, receitas, fixas] = await Promise.all([
+    consulta('categorias'),
+    consulta('cartoes'),
+    cliente.from('transacoes').select('*').order('data', { ascending: false }),
+    cliente.from('receitas').select('*').order('data_prevista', { ascending: false }),
+    consulta('contas_fixas')
+  ]);
+  for (const resultado of [categorias, cartoes, transacoes, receitas, fixas]) {
+    if (resultado.error) throw new Error(resultado.error.message);
+  }
+  const bruto = {
+    categorias: (categorias.data || []) as Linha[],
+    cartoes: (cartoes.data || []) as Linha[],
+    transacoes: (transacoes.data || []) as Linha[],
+    receitas: (receitas.data || []) as Linha[],
+    fixas: (fixas.data || []) as Linha[]
+  };
+  gravarCache('categorias', bruto.categorias);
+  gravarCache('cartoes', bruto.cartoes);
+  gravarCache('transacoes', bruto.transacoes);
+  gravarCache('receitas', bruto.receitas);
+  gravarCache('contas_fixas', bruto.fixas);
+  return mapear(bruto);
+}
+
+// --- gravação ---------------------------------------------------------------
+
+function semRede(erro: unknown): boolean {
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+  const texto = String((erro as { message?: string })?.message || erro || '').toLowerCase();
+  return texto.includes('failed to fetch') || texto.includes('networkerror') || texto.includes('fetch failed');
+}
+
+export type ResultadoGravacao = { offline: boolean };
+
+export async function gravar(tabela: Tabela, acao: Acao, dados: Linha): Promise<ResultadoGravacao> {
+  try {
+    const cliente = obterCliente();
+    if (acao === 'insert') {
+      const { error } = await cliente.from(tabela).upsert(dados, { onConflict: 'id' });
+      if (error) throw error;
+    } else if (acao === 'update') {
+      const { id, ...resto } = dados;
+      const { error } = await cliente.from(tabela).update(resto).eq('id', String(id));
+      if (error) throw error;
+    } else {
+      const { error } = await cliente.from(tabela).delete().eq('id', String(dados.id));
+      if (error) throw error;
+    }
+    aplicarNoCache(tabela, acao, dados);
+    return { offline: false };
+  } catch (erro) {
+    if (!semRede(erro)) throw erro;
+    enfileirar(tabela, acao, dados);
+    aplicarNoCache(tabela, acao, dados);
+    return { offline: true };
+  }
+}
+
+export async function sincronizar(): Promise<{ enviados: number; restantes: number; erro?: string }> {
+  const fila = lerFila();
+  if (!fila.length) return { enviados: 0, restantes: 0 };
+  let cliente;
+  try {
+    cliente = obterCliente();
+  } catch (erro) {
+    return { enviados: 0, restantes: fila.length, erro: (erro as Error).message };
+  }
+  let enviados = 0;
+  for (const operacao of fila) {
+    try {
+      if (operacao.acao === 'insert') {
+        const { error } = await cliente.from(operacao.tabela).upsert(operacao.dados, { onConflict: 'id' });
+        if (error) throw error;
+      } else if (operacao.acao === 'update') {
+        const { id, ...resto } = operacao.dados;
+        const { error } = await cliente.from(operacao.tabela).update(resto).eq('id', String(id));
+        if (error) throw error;
+      } else {
+        const { error } = await cliente.from(operacao.tabela).delete().eq('id', String(operacao.dados.id));
+        if (error) throw error;
+      }
+      removerDaFila(operacao.id);
+      enviados += 1;
+    } catch (erro) {
+      if (semRede(erro)) return { enviados, restantes: tamanhoFila(), erro: 'Sem conexão com a nuvem.' };
+      // erro lógico (registro já removido, por exemplo) não deve travar a fila
+      removerDaFila(operacao.id);
+    }
+  }
+  return { enviados, restantes: tamanhoFila() };
+}
+
+export { tamanhoFila };
+
+// --- atalhos por entidade ---------------------------------------------------
+
+export const novaCategoria = (nome: string, cor: string, tipo: 'despesa' | 'receita') =>
+  gravar('categorias', 'insert', { id: crypto.randomUUID(), nome, cor, tipo });
+
+export const novoCartao = (dados: Omit<Cartao, 'id'>) =>
+  gravar('cartoes', 'insert', {
+    id: crypto.randomUUID(),
+    nome: dados.nome,
+    banco: dados.banco,
+    limite: dados.limite,
+    dia_fechamento: dados.diaFechamento,
+    dia_vencimento: dados.diaVencimento,
+    ativo: dados.ativo
+  });
+
+export const novaReceita = (dados: Omit<Receita, 'id'>) =>
+  gravar('receitas', 'insert', {
+    id: crypto.randomUUID(),
+    tipo: dados.tipo,
+    descricao: dados.descricao,
+    valor: dados.valor,
+    data_prevista: dados.dataPrevista,
+    data_recebida: dados.dataRecebida
+  });
+
+export const novaFixa = (dados: Omit<ContaFixa, 'id'>) =>
+  gravar('contas_fixas', 'insert', {
+    id: crypto.randomUUID(),
+    nome: dados.nome,
+    categoria_id: dados.categoriaId,
+    valor: dados.valor,
+    dia_vencimento: dados.diaVencimento,
+    ativo: dados.ativo
+  });
+
+const linhaDeTransacao = (t: Omit<Transacao, 'id'> & { id?: string }): Linha => ({
+  id: t.id ?? crypto.randomUUID(),
+  data: t.data,
+  descricao: t.descricao,
+  categoria_id: t.categoriaId,
+  valor: t.valor,
+  forma: t.forma,
+  cartao_id: t.cartaoId,
+  status: t.status,
+  parcela_numero: t.parcelaNumero,
+  parcela_total: t.parcelaTotal,
+  grupo_parcela: t.grupoParcela,
+  conta_fixa_id: t.contaFixaId,
+  observacoes: t.observacoes
+});
+
+export const novaTransacao = (t: Omit<Transacao, 'id'>) => gravar('transacoes', 'insert', linhaDeTransacao(t));
+
+export const atualizarTransacao = (id: string, t: Partial<Omit<Transacao, 'id'>>) => {
+  const linha: Linha = { id };
+  if (t.data !== undefined) linha.data = t.data;
+  if (t.descricao !== undefined) linha.descricao = t.descricao;
+  if (t.categoriaId !== undefined) linha.categoria_id = t.categoriaId;
+  if (t.valor !== undefined) linha.valor = t.valor;
+  if (t.forma !== undefined) linha.forma = t.forma;
+  if (t.cartaoId !== undefined) linha.cartao_id = t.cartaoId;
+  if (t.status !== undefined) linha.status = t.status;
+  if (t.observacoes !== undefined) linha.observacoes = t.observacoes;
+  return gravar('transacoes', 'update', linha);
+};
+
+export const excluirTransacao = (id: string) => gravar('transacoes', 'delete', { id });
+
+export const excluirRegistro = (tabela: Tabela, id: string) => gravar(tabela, 'delete', { id });
+
+export const atualizarReceita = (id: string, dados: Partial<Omit<Receita, 'id'>>) => {
+  const linha: Linha = { id };
+  if (dados.dataRecebida !== undefined) linha.data_recebida = dados.dataRecebida;
+  if (dados.valor !== undefined) linha.valor = dados.valor;
+  if (dados.descricao !== undefined) linha.descricao = dados.descricao;
+  return gravar('receitas', 'update', linha);
+};
+
+export const atualizarFixa = (id: string, dados: Partial<Omit<ContaFixa, 'id'>>) => {
+  const linha: Linha = { id };
+  if (dados.nome !== undefined) linha.nome = dados.nome;
+  if (dados.valor !== undefined) linha.valor = dados.valor;
+  if (dados.diaVencimento !== undefined) linha.dia_vencimento = dados.diaVencimento;
+  if (dados.categoriaId !== undefined) linha.categoria_id = dados.categoriaId;
+  if (dados.ativo !== undefined) linha.ativo = dados.ativo;
+  return gravar('contas_fixas', 'update', linha);
+};
+
+export const atualizarCartao = (id: string, dados: Partial<Omit<Cartao, 'id'>>) => {
+  const linha: Linha = { id };
+  if (dados.nome !== undefined) linha.nome = dados.nome;
+  if (dados.banco !== undefined) linha.banco = dados.banco;
+  if (dados.limite !== undefined) linha.limite = dados.limite;
+  if (dados.diaFechamento !== undefined) linha.dia_fechamento = dados.diaFechamento;
+  if (dados.diaVencimento !== undefined) linha.dia_vencimento = dados.diaVencimento;
+  if (dados.ativo !== undefined) linha.ativo = dados.ativo;
+  return gravar('cartoes', 'update', linha);
+};
