@@ -24,7 +24,9 @@ function traduzir(texto: string): string {
     return 'O cadastro por e-mail está desativado no Supabase (Authentication → Providers → Email).';
   }
   if (t.includes('password should be')) return 'A senha precisa ter pelo menos 6 caracteres.';
-  if (t.includes('invalid email')) return 'E-mail inválido.';
+  if (t.includes('invalid email') || (t.includes('email address') && t.includes('is invalid'))) {
+    return 'E-mail inválido.';
+  }
   if (t.includes('failed to fetch') || t.includes('network')) return 'Sem conexão com a nuvem.';
   return texto;
 }
@@ -46,7 +48,7 @@ export async function criarUsuario(dados: NovoUsuario): Promise<{ usuarioId: str
   if (!(await loginDisponivel(login))) throw new Error('Este usuário de login já está em uso.');
 
   const nome = dados.nome.trim() || login;
-  const email = (dados.email.trim() || `${login}@valdas.local`).toLowerCase();
+  const email = (dados.email.trim() || `${login}@valdas.app`).toLowerCase();
 
   const temporario = createClient(config.url, config.chave, {
     auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }

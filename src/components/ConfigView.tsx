@@ -513,7 +513,7 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
                     </div>
                   </div>
                   <p className="nota">
-                    Sem e-mail, o app cria <b>usuario@valdas.local</b> (não envia mensagens). Se a confirmação
+                    Sem e-mail, o app cria <b>usuario@valdas.app</b> (não envia mensagens). Se a confirmação
                     de e-mail estiver ativa no Supabase, a pessoa precisa confirmar antes de entrar.
                   </p>
                   {mensagemUsuario ? <p className="nota">{mensagemUsuario}</p> : null}
