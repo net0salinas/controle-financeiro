@@ -24,7 +24,10 @@ jobs:
         run: npm ci
 
       - name: Gerar build e instalador NSIS
-        run: npm run dist
+        run: |
+          npm run build
+          node scripts/patch-electron-builder.cjs
+          npx electron-builder --win nsis --publish never
 
       - name: Publicar instalador
         uses: actions/upload-artifact@v4
