@@ -1,11 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import { createClient } from '@supabase/supabase-js';
 import AppShell from './AppShell';
 import ConfigInicial from './ConfigInicial';
 import LoginScreen from './LoginScreen';
-import { configurado, obterCliente } from '@/lib/supabase';
-import { limparCacheDados } from '@/lib/repos';
+import TrocarSenhaScreen from './TrocarSenhaScreen';
+import { configurado, lerConfig, obterCliente } from '@/lib/supabase';
+import { limparCacheDados, limparPrimeiroLogin, primeiroLogin } from '@/lib/repos';
 import type { Conta } from '@/lib/tipos';
 
 type Estado = 'iniciando' | 'config' | 'login' | 'logado';
@@ -26,6 +28,19 @@ export default function AppRoot() {
   const [conta, setConta] = useState<Conta | null>(null);
   const [aviso, setAviso] = useState('');
   const [versaoConfig, setVersaoConfig] = useState(0);
+  const [precisaTrocarSenha, setPrecisaTrocarSenha] = useState(false);
+
+  const aplicarSessao = useCallback(async (user: { id: string; email?: string | null }) => {
+    let precisa = false;
+    try {
+      precisa = await primeiroLogin();
+    } catch {
+      precisa = false;
+    }
+    setConta({ id: user.id, email: user.email || '' });
+    setPrecisaTrocarSenha(precisa);
+    setEstado('logado');
+  }, []);
 
   useEffect(() => {
     if (!configurado()) {
@@ -39,8 +54,7 @@ export default function AppRoot() {
       .then(({ data }) => {
         if (!vivo) return;
         if (data.session?.user) {
-          setConta({ id: data.session.user.id, email: data.session.user.email || '' });
-          setEstado('logado');
+          void aplicarSessao(data.session.user);
         } else {
           setEstado('login');
         }
@@ -50,10 +64,10 @@ export default function AppRoot() {
     const { data } = cliente.auth.onAuthStateChange((_evento, sessao) => {
       if (!vivo) return;
       if (sessao?.user) {
-        setConta({ id: sessao.user.id, email: sessao.user.email || '' });
-        setEstado('logado');
+        void aplicarSessao(sessao.user);
       } else {
         setConta(null);
+        setPrecisaTrocarSenha(false);
         setEstado('login');
       }
     });
@@ -61,7 +75,7 @@ export default function AppRoot() {
       vivo = false;
       data.subscription.unsubscribe();
     };
-  }, [versaoConfig]);
+  }, [versaoConfig, aplicarSessao]);
 
   const entrar = useCallback(async (usuario: string, senha: string) => {
     try {
@@ -76,14 +90,13 @@ export default function AppRoot() {
       const { data, error } = await cliente.auth.signInWithPassword({ email, password: senha });
       if (error) return traduzir(error.message);
       if (data.user) {
-        setConta({ id: data.user.id, email: data.user.email || '' });
-        setEstado('logado');
+        await aplicarSessao(data.user);
       }
       return null;
     } catch (falha) {
       return traduzir(falha instanceof Error ? falha.message : String(falha));
     }
-  }, []);
+  }, [aplicarSessao]);
 
   const criarConta = useCallback(async (email: string, senha: string) => {
     try {
@@ -91,6 +104,7 @@ export default function AppRoot() {
       if (error) return traduzir(error.message);
       if (data.user && data.session) {
         setConta({ id: data.user.id, email: data.user.email || '' });
+        setPrecisaTrocarSenha(false);
         setAviso('Conta criada. Agora use o código de convite em Configurações → Casa.');
         setEstado('logado');
         return null;
@@ -107,10 +121,44 @@ export default function AppRoot() {
     } finally {
       limparCacheDados();
       setConta(null);
+      setPrecisaTrocarSenha(false);
       setAviso('Sessão encerrada.');
       setEstado('login');
     }
   }, []);
+
+  const trocarSenha = useCallback(
+    async (senhaAtual: string, novaSenha: string): Promise<string | null> => {
+      const email = conta?.email;
+      if (!email) return 'Sessão inválida. Saia e entre novamente.';
+      try {
+        const config = lerConfig();
+        if (config) {
+          const temporario = createClient(config.url, config.chave, {
+            auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+          });
+          const { error: erroAtual } = await temporario.auth.signInWithPassword({
+            email,
+            password: senhaAtual
+          });
+          await temporario.auth.signOut().catch(() => undefined);
+          if (erroAtual) return 'Senha provisória incorreta.';
+        }
+        const { error } = await obterCliente().auth.updateUser({ password: novaSenha });
+        if (error) return traduzir(error.message);
+        try {
+          await limparPrimeiroLogin();
+        } catch {
+          // a troca de senha já foi concluída
+        }
+        setPrecisaTrocarSenha(false);
+        return null;
+      } catch {
+        return 'Sem conexão com a nuvem.';
+      }
+    },
+    [conta]
+  );
 
   if (estado === 'iniciando') {
     return (
@@ -136,6 +184,10 @@ export default function AppRoot() {
 
   if (estado === 'login' || !conta) {
     return <LoginScreen onEntrar={entrar} onCriarConta={criarConta} aviso={aviso} />;
+  }
+
+  if (precisaTrocarSenha) {
+    return <TrocarSenhaScreen email={conta.email} onTrocar={trocarSenha} onSair={sair} />;
   }
 
   return <AppShell conta={conta} onSair={sair} />;

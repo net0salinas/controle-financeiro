@@ -13,6 +13,7 @@ import type {
   Membro,
   MovimentoReserva,
   Receita,
+  HistoricoItem,
   Reserva,
   StatusTransacao,
   Tabela,
@@ -551,6 +552,32 @@ export const removerMembro = (usuarioId: string) =>
 
 export const adicionarMembro = (usuarioId: string, nome: string) =>
   chamarRpc<string>('cf_adicionar_membro', { p_usuario: usuarioId, p_nome: nome || null });
+
+export const marcarSenhaProvisoria = (usuarioId: string) =>
+  chamarRpc<void>('cf_marcar_senha_provisoria', { p_usuario: usuarioId });
+
+export const primeiroLogin = async (): Promise<boolean> => {
+  try {
+    return Boolean(await chamarRpc<boolean>('cf_primeiro_login'));
+  } catch {
+    return false;
+  }
+};
+
+export const limparPrimeiroLogin = () => chamarRpc<void>('cf_limpar_primeiro_login');
+
+export async function listarHistorico(dias = 90, limite = 200): Promise<HistoricoItem[]> {
+  const dados = await chamarRpc<Linha[] | null>('cf_historico', { p_dias: dias, p_limite: limite });
+  return (dados ?? []).map((l) => ({
+    id: txt(l.id),
+    criadoEm: txt(l.criado_em),
+    usuarioId: nulo(l.usuario_id),
+    usuario: txt(l.usuario) || 'Alguém',
+    acao: (txt(l.acao) || 'alterar') as HistoricoItem['acao'],
+    tabela: txt(l.tabela),
+    descricao: txt(l.descricao) || txt(l.tabela)
+  }));
+}
 
 export const alterarCargo = (usuarioId: string, cargo: 'administrador' | 'membro') =>
   chamarRpc<void>('cf_alterar_cargo', { p_usuario: usuarioId, p_cargo: cargo });

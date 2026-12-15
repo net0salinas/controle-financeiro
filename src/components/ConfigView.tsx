@@ -10,6 +10,7 @@ import {
   limparCacheDados,
   limparImportados,
   limparLancamentos,
+  listarHistorico,
   novaCategoria,
   removerMembro,
   renovarConvite,
@@ -23,10 +24,38 @@ import { copiarTexto } from '@/lib/clipboard';
 import { formatarData, mesAtual, mesDe } from '@/lib/formato';
 import { IconeEditar, IconeExcluir } from './icones';
 import { lerConfig, limparConfig } from '@/lib/supabase';
-import type { Conta, Membro } from '@/lib/tipos';
+import type { Conta, HistoricoItem, Membro } from '@/lib/tipos';
 import type { DadosApp } from '@/lib/useDados';
 
 type Props = { conta: Conta; dados: DadosApp; onSair: () => Promise<void> };
+
+const ROTULO_ACAO: Record<HistoricoItem['acao'], string> = {
+  criar: 'criou',
+  alterar: 'alterou',
+  excluir: 'excluiu'
+};
+
+const ROTULO_TABELA: Record<string, string> = {
+  transacoes: 'lançamento',
+  receitas: 'entrada',
+  cartoes: 'cartão',
+  contas_fixas: 'conta fixa',
+  reserva_movimentos: 'movimento da reserva',
+  reserva_config: 'meta da reserva',
+  categorias: 'categoria'
+};
+
+function dataHoraHistorico(iso: string): string {
+  const data = new Date(iso);
+  if (Number.isNaN(data.getTime())) return iso;
+  return data.toLocaleString('pt-BR', {
+    day: '2-digit',
+    month: '2-digit',
+    year: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+}
 
 declare global {
   interface Window {
@@ -42,6 +71,9 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
   const [sincronizandoAgora, setSincronizandoAgora] = useState(false);
   const [versaoApp, setVersaoApp] = useState('');
   const [verificandoAtualizacao, setVerificandoAtualizacao] = useState(false);
+  const [historico, setHistorico] = useState<HistoricoItem[] | null>(null);
+  const [historicoErro, setHistoricoErro] = useState('');
+  const [carregandoHistorico, setCarregandoHistorico] = useState(false);
   const [nomeCategoria, setNomeCategoria] = useState('');
   const [corCategoria, setCorCategoria] = useState('#2457c5');
   const [tipoCategoria, setTipoCategoria] = useState<'despesa' | 'receita'>('despesa');
@@ -136,6 +168,26 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
       setMensagem(partes.join(' '));
     } finally {
       setSincronizandoAgora(false);
+    }
+  }
+
+  async function carregarHistorico() {
+    setCarregandoHistorico(true);
+    setHistoricoErro('');
+    try {
+      const lista = await listarHistorico(90, 200);
+      setHistorico(lista);
+    } catch (falha) {
+      const texto = falha instanceof Error ? falha.message : String(falha);
+      setHistoricoErro(
+        /function|does not exist|schema cache/i.test(texto)
+          ? 'Histórico ainda não disponível. Execute a atualização SQL no Supabase.'
+          : /network|fetch/i.test(texto)
+            ? 'Sem conexão com a nuvem.'
+            : texto
+      );
+    } finally {
+      setCarregandoHistorico(false);
     }
   }
 
@@ -645,6 +697,58 @@ export default function ConfigView({ conta, dados, onSair }: Props) {
             {verificandoAtualizacao ? 'Verificando...' : 'Buscar atualização'}
           </button>
         </div>
+      </article>
+
+      <article className="painel">
+        <div className="painel-cabecalho">
+          <h2>Histórico de operações</h2>
+          <span className="muted">últimos 90 dias</span>
+        </div>
+        <p className="muted">
+          Quem criou, alterou ou excluiu lançamentos, entradas, cartões, contas fixas e reserva.
+        </p>
+        <div className="acoes-form">
+          <button
+            className="secundario"
+            type="button"
+            onClick={() => void carregarHistorico()}
+            disabled={carregandoHistorico}
+          >
+            {carregandoHistorico ? 'Carregando...' : historico ? 'Atualizar histórico' : 'Ver histórico'}
+          </button>
+        </div>
+        {historicoErro ? <p className="nota">{historicoErro}</p> : null}
+        {historico ? (
+          historico.length === 0 ? (
+            <p className="vazio">Nenhuma operação registrada ainda.</p>
+          ) : (
+            <div className="tabela-caixa" style={{ marginTop: 10 }}>
+              <table className="tabela">
+                <thead>
+                  <tr>
+                    <th>Quando</th>
+                    <th>Quem</th>
+                    <th>Operação</th>
+                    <th>O que</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {historico.map((item) => (
+                    <tr key={item.id}>
+                      <td>{dataHoraHistorico(item.criadoEm)}</td>
+                      <td>{item.usuario}</td>
+                      <td>
+                        {ROTULO_ACAO[item.acao] ?? item.acao}{' '}
+                        {ROTULO_TABELA[item.tabela] ?? item.tabela}
+                      </td>
+                      <td>{item.descricao}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )
+        ) : null}
       </article>
 
       <article className="painel">

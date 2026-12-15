@@ -1,6 +1,6 @@
 {
   "name": "controle-financeiro",
-  "version": "1.20.0",
+  "version": "1.21.0",
   "private": true,
   "description": "Valdas — Controle financeiro pessoal (Next.js + Supabase), com fila offline.",
   "author": "Valdir Salinas",

@@ -5,7 +5,7 @@
 // cf_adicionar_membro.
 import { createClient } from '@supabase/supabase-js';
 import { lerConfig } from './supabase';
-import { adicionarMembro, alterarCargo, loginDisponivel } from './repos';
+import { adicionarMembro, alterarCargo, loginDisponivel, marcarSenhaProvisoria } from './repos';
 
 export type NovoUsuario = {
   nome: string;
@@ -68,6 +68,11 @@ export async function criarUsuario(dados: NovoUsuario): Promise<{ usuarioId: str
     await adicionarMembro(data.user.id, nome);
     if (dados.cargo === 'administrador') {
       await alterarCargo(data.user.id, 'administrador');
+    }
+    try {
+      await marcarSenhaProvisoria(data.user.id);
+    } catch {
+      // funciona depois de rodar a atualizacao SQL; antes dela a conta so nao exige a troca
     }
   } catch (falha) {
     const mensagem = falha instanceof Error ? falha.message : String(falha);

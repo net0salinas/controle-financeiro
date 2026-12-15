@@ -102,6 +102,16 @@ export type Receita = {
   atualizadoEm?: string;
 };
 
+export type HistoricoItem = {
+  id: string;
+  criadoEm: string;
+  usuarioId: string | null;
+  usuario: string;
+  acao: 'criar' | 'alterar' | 'excluir';
+  tabela: string;
+  descricao: string;
+};
+
 export type ContaFixa = {
   id: string;
   nome: string;
