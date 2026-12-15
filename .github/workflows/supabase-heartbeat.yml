@@ -1,0 +1,24 @@
+name: Supabase Heartbeat
+
+on:
+  schedule:
+    # A cada 12 horas (00:00 e 12:00 UTC). Mantém o projeto gratuito ativo.
+    - cron: "0 */12 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar Supabase (heartbeat)
+        env:
+          SUPABASE_URL: https://ropgligafydwlgnpqchd.supabase.co
+          SUPABASE_ANON_KEY: sb_publishable_Zmh6KENRTkdOjMan7fHbNw_bo5MbJqD
+        run: |
+          status=$(curl -sS -o /tmp/heartbeat.out -w "%{http_code}" \
+            -X POST "$SUPABASE_URL/rest/v1/rpc/cf_login_para_email" \
+            -H "apikey: $SUPABASE_ANON_KEY" \
+            -H "Content-Type: application/json" \
+            --data '{"p_login":"heartbeat"}')
+          echo "HTTP $status - resposta: $(cat /tmp/heartbeat.out)"
+          test "$status" = "200"
