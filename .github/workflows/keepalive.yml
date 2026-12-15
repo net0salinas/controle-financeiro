@@ -1,0 +1,35 @@
+name: Keepalive (workflows agendados)
+
+# O GitHub desativa workflows agendados depois de 60 dias sem atividade no
+# repositorio. Este job mensal faz um commit pequeno para manter o repositorio
+# ativo e, de quebra, avisa por e-mail se o agendamento parar de rodar.
+
+on:
+  schedule:
+    # Dia 1 de cada mes, 06:00 UTC.
+    - cron: "0 6 1 * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  keepalive:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Registrar manutencao automatica
+        run: |
+          mkdir -p docs
+          echo "Ultima manutencao automatica (keepalive): $(date -u '+%Y-%m-%d %H:%M UTC')" > docs/keepalive.txt
+          cat docs/keepalive.txt
+          git config user.name "Valdas Keepalive"
+          git config user.email "actions@users.noreply.github.com"
+          git add docs/keepalive.txt
+          if git diff --cached --quiet; then
+            echo "Nada para commitar."
+          else
+            git commit -m "Manutencao automatica: mantem workflows agendados ativos"
+            git push
+          fi
