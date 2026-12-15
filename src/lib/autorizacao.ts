@@ -73,6 +73,6 @@ export async function excluirComAutorizacao(pedido: PedidoExclusao): Promise<voi
       // sem log, sem problema
     }
   } finally {
-    await cliente.auth.signOut().catch(() => undefined);
+    await cliente.auth.signOut({ scope: 'local' }).catch(() => undefined);
   }
 }

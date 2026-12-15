@@ -62,7 +62,7 @@ export async function criarUsuario(dados: NovoUsuario): Promise<{ usuarioId: str
   if (error) throw new Error(traduzir(error.message));
   if (!data.user) throw new Error('Não foi possível criar a conta.');
 
-  await temporario.auth.signOut().catch(() => undefined);
+  await temporario.auth.signOut({ scope: 'local' }).catch(() => undefined);
 
   try {
     await adicionarMembro(data.user.id, nome);

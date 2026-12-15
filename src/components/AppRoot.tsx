@@ -158,7 +158,7 @@ export default function AppRoot() {
             email,
             password: senhaAtual
           });
-          await temporario.auth.signOut().catch(() => undefined);
+          await temporario.auth.signOut({ scope: 'local' }).catch(() => undefined);
           if (erroAtual) return 'Senha provisória incorreta.';
         }
         const { error } = await obterCliente().auth.updateUser({ password: novaSenha });
