@@ -55,6 +55,7 @@ type Formulario = {
   cartaoId: string;
   status: 'pago' | 'pendente';
   parcelas: string;
+  parcelaAtual: string;
   pessoa: string;
   assinatura: boolean;
   codigoPagamento: string;
@@ -70,6 +71,7 @@ const vazio = (): Formulario => ({
   cartaoId: '',
   status: 'pago',
   parcelas: '1',
+  parcelaAtual: '1',
   pessoa: '',
   assinatura: false,
   codigoPagamento: '',
@@ -106,6 +108,7 @@ export default function TransacoesView({
   const [removerAnexo, setRemoverAnexo] = useState(false);
   const [pagando, setPagando] = useState<Transacao | null>(null);
   const [pedido, setPedido] = useState<PedidoExclusao | null>(null);
+  const [formaAntesCartao, setFormaAntesCartao] = useState<FormaPagamento | null>(null);
 
   const categoriaNome = (id: string | null) =>
     dados.categorias.find((c) => c.id === id)?.nome ?? 'Sem categoria';
@@ -160,6 +163,7 @@ export default function TransacoesView({
   function abrirNovo() {
     setForm(vazio());
     setEditandoId(null);
+    setFormaAntesCartao(null);
     setArquivo(null);
     setRemoverAnexo(false);
     setAberto(true);
@@ -177,12 +181,14 @@ export default function TransacoesView({
       cartaoId: t.cartaoId ?? '',
       status: t.status,
       parcelas: '1',
+      parcelaAtual: '1',
       pessoa: t.pessoa ?? '',
       assinatura: t.assinatura,
       codigoPagamento: t.codigoPagamento ?? '',
       observacoes: t.observacoes ?? ''
     });
     setEditandoId(t.id);
+    setFormaAntesCartao(null);
     setArquivo(null);
     setRemoverAnexo(false);
     setAberto(true);
@@ -196,6 +202,11 @@ export default function TransacoesView({
     const valor = paraNumero(form.valor);
     if (!form.descricao.trim()) return setAviso('Informe a descrição.');
     if (valor <= 0) return setAviso('Informe um valor maior que zero.');
+    const totalParcelas = Math.min(Math.max(parseInt(form.parcelas, 10) || 1, 1), 48);
+    const parcelaInicial = parseInt(form.parcelaAtual, 10) || 1;
+    if (!editandoId && totalParcelas > 1 && (parcelaInicial < 1 || parcelaInicial > totalParcelas)) {
+      return setAviso(`A parcela atual deve estar entre 1 e ${totalParcelas}.`);
+    }
     if (arquivo && arquivo.size > TAMANHO_MAXIMO_ANEXO) {
       return setAviso('O anexo é grande demais (máximo 15 MB).');
     }
@@ -243,7 +254,7 @@ export default function TransacoesView({
           anexoCaminho
         });
       } else {
-        const parcelas = Math.min(Math.max(parseInt(form.parcelas, 10) || 1, 1), 48);
+        const parcelas = totalParcelas;
         if (parcelas === 1) {
           await novaTransacao({
             ...comum,
@@ -256,22 +267,25 @@ export default function TransacoesView({
             anexoCaminho
           });
         } else {
+          const atual = Math.min(Math.max(parcelaInicial, 1), parcelas);
           const grupo = crypto.randomUUID();
           const base = Math.floor((valor / parcelas) * 100) / 100;
           const resto = Math.round((valor - base * parcelas) * 100) / 100;
           const inicio = isoParaData(form.data);
-          for (let i = 0; i < parcelas; i += 1) {
-            const data = new Date(inicio.getFullYear(), inicio.getMonth() + i, inicio.getDate());
+          for (let numero = atual; numero <= parcelas; numero += 1) {
+            const indice = numero - atual;
+            const data = new Date(inicio.getFullYear(), inicio.getMonth() + indice, inicio.getDate());
+            const ultima = numero === parcelas;
             await novaTransacao({
               ...comum,
               data: dataParaISO(data),
-              valor: i === 0 ? Math.round((base + resto) * 100) / 100 : base,
-              parcelaNumero: i + 1,
+              valor: ultima ? Math.round((base + resto) * 100) / 100 : base,
+              parcelaNumero: numero,
               parcelaTotal: parcelas,
               grupoParcela: grupo,
               contaFixaId: null,
-              anexoNome: i === 0 ? anexoNome : null,
-              anexoCaminho: i === 0 ? anexoCaminho : null
+              anexoNome: numero === atual ? anexoNome : null,
+              anexoCaminho: numero === atual ? anexoCaminho : null
             });
           }
         }
@@ -363,6 +377,9 @@ export default function TransacoesView({
       setMensagem(falha instanceof Error ? falha.message : String(falha));
     }
   }
+
+  const totalParcelasForm = Math.min(Math.max(parseInt(form.parcelas, 10) || 1, 1), 48);
+  const parcelaAtualForm = Math.min(Math.max(parseInt(form.parcelaAtual, 10) || 1, 1), totalParcelasForm);
 
   return (
     <section className="pagina">
@@ -474,11 +491,40 @@ export default function TransacoesView({
               <span>Forma</span>
               <select
                 value={form.forma}
-                onChange={(e) => setForm({ ...form, forma: e.target.value as FormaPagamento })}
+                onChange={(e) => {
+                  const nova = e.target.value as FormaPagamento;
+                  setFormaAntesCartao(null);
+                  setForm({ ...form, forma: nova, cartaoId: nova === 'credito' ? form.cartaoId : '' });
+                }}
               >
                 {FORMAS.map((f) => (
                   <option key={f.valor} value={f.valor}>
                     {f.rotulo}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="campo">
+              <span>Cartão</span>
+              <select
+                value={form.cartaoId}
+                onChange={(e) => {
+                  const escolhido = e.target.value;
+                  if (escolhido) {
+                    if (form.forma !== 'credito') setFormaAntesCartao(form.forma);
+                    setForm({ ...form, cartaoId: escolhido, forma: 'credito' });
+                  } else {
+                    const volta =
+                      form.forma === 'credito' && formaAntesCartao ? formaAntesCartao : form.forma;
+                    setFormaAntesCartao(null);
+                    setForm({ ...form, cartaoId: '', forma: volta });
+                  }
+                }}
+              >
+                <option value="">Sem cartão</option>
+                {dados.cartoes.map((c) => (
+                  <option key={c.id} value={c.id}>
+                    {c.nome}
                   </option>
                 ))}
               </select>
@@ -506,19 +552,6 @@ export default function TransacoesView({
               />
               <small>Mensal</small>
             </label>
-            {form.forma === 'credito' ? (
-              <label className="campo">
-                <span>Cartão</span>
-                <select value={form.cartaoId} onChange={(e) => setForm({ ...form, cartaoId: e.target.value })}>
-                  <option value="">Selecione</option>
-                  {dados.cartoes.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.nome}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            ) : null}
             <label className="campo curto">
               <span>Situação</span>
               <select
@@ -530,16 +563,36 @@ export default function TransacoesView({
               </select>
             </label>
             {!editandoId ? (
-              <label className="campo curto">
-                <span>Parcelas</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={48}
-                  value={form.parcelas}
-                  onChange={(e) => setForm({ ...form, parcelas: e.target.value })}
-                />
-              </label>
+              <>
+                <label className="campo curto">
+                  <span>Parcelas</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={48}
+                    value={form.parcelas}
+                    onChange={(e) => setForm({ ...form, parcelas: e.target.value })}
+                  />
+                  {totalParcelasForm > 1 ? (
+                    <small className="anexo-info">
+                      Serão criadas {totalParcelasForm - parcelaAtualForm + 1} parcela(s) (
+                      {parcelaAtualForm} a {totalParcelasForm})
+                    </small>
+                  ) : null}
+                </label>
+                {totalParcelasForm > 1 ? (
+                  <label className="campo curto">
+                    <span>Está na parcela</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={totalParcelasForm}
+                      value={form.parcelaAtual}
+                      onChange={(e) => setForm({ ...form, parcelaAtual: e.target.value })}
+                    />
+                  </label>
+                ) : null}
+              </>
             ) : null}
             <label className="campo largo">
               <span>Código Pix / código de barras</span>
