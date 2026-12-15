@@ -134,8 +134,25 @@ export default function AppRoot() {
       try {
         const config = lerConfig();
         if (config) {
+          // Cliente temporário com armazenamento próprio: o signOut dele não
+          // pode apagar a sessão principal salva no aparelho.
+          const memoria: Record<string, string> = {};
           const temporario = createClient(config.url, config.chave, {
-            auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }
+            auth: {
+              storage: {
+                getItem: (chave: string) => memoria[chave] ?? null,
+                setItem: (chave: string, valor: string) => {
+                  memoria[chave] = valor;
+                },
+                removeItem: (chave: string) => {
+                  delete memoria[chave];
+                }
+              } as never,
+              storageKey: `valdas-temp-${Date.now()}`,
+              persistSession: false,
+              autoRefreshToken: false,
+              detectSessionInUrl: false
+            }
           });
           const { error: erroAtual } = await temporario.auth.signInWithPassword({
             email,
