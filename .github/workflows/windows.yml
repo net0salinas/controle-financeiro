@@ -1,0 +1,36 @@
+name: Windows Installer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      NEXT_PUBLIC_SUPABASE_URL: https://ropgligafydwlgnpqchd.supabase.co
+      NEXT_PUBLIC_SUPABASE_ANON_KEY: sb_publishable_Zmh6KENRTkdOjMan7fHbNw_bo5MbJqD
+      CSC_IDENTITY_AUTO_DISCOVERY: "false"
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Instalar dependências
+        run: npm ci
+
+      - name: Gerar build e instalador NSIS
+        run: npm run dist
+
+      - name: Publicar instalador
+        uses: actions/upload-artifact@v4
+        with:
+          name: valdas-windows
+          path: |
+            dist/*setup.exe
+            dist/*.blockmap
+            dist/latest.yml
