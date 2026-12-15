@@ -146,7 +146,19 @@ export type Tabela =
   | 'contas_fixas'
   | 'reserva_movimentos'
   | 'reserva_config'
+  | 'combustivel'
   | 'autorizacoes';
+
+export type Abastecimento = {
+  id: string;
+  data: string;
+  km: number;
+  litros: number;
+  valor: number;
+  posto: string | null;
+  observacoes: string | null;
+  usuarioId?: string | null;
+};
 
 export type Acao = 'insert' | 'update' | 'delete';
 

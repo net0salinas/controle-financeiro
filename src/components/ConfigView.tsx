@@ -42,7 +42,8 @@ const ROTULO_TABELA: Record<string, string> = {
   contas_fixas: 'conta fixa',
   reserva_movimentos: 'movimento da reserva',
   reserva_config: 'meta da reserva',
-  categorias: 'categoria'
+  categorias: 'categoria',
+  combustivel: 'abastecimento'
 };
 
 function dataHoraHistorico(iso: string): string {

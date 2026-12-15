@@ -13,6 +13,7 @@ import type {
   Membro,
   MovimentoReserva,
   Receita,
+  Abastecimento,
   HistoricoItem,
   Reserva,
   StatusTransacao,
@@ -121,6 +122,17 @@ const paraReceita = (l: Linha): Receita => ({
   importado: l.importado === true
 });
 
+const paraAbastecimento = (l: Linha): Abastecimento => ({
+  id: txt(l.id),
+  data: txt(l.data).slice(0, 10),
+  km: num(l.km),
+  litros: num(l.litros),
+  valor: num(l.valor),
+  posto: nulo(l.posto),
+  observacoes: nulo(l.observacoes),
+  usuarioId: nulo(l.usuario_id)
+});
+
 const paraFixa = (l: Linha): ContaFixa => ({
   id: txt(l.id),
   nome: txt(l.nome),
@@ -170,6 +182,7 @@ export type ConjuntoDados = {
   transacoes: Transacao[];
   receitas: Receita[];
   fixas: ContaFixa[];
+  abastecimentos: Abastecimento[];
   reserva: Reserva;
   casa: Casa | null;
   autorizacoes: Autorizacao[];
@@ -181,6 +194,7 @@ const mapear = (bruto: {
   transacoes: Linha[];
   receitas: Linha[];
   fixas: Linha[];
+  abastecimentos: Linha[];
   reservaMovimentos: Linha[];
   reservaConfig: Linha[];
   casa: Linha | null;
@@ -192,6 +206,7 @@ const mapear = (bruto: {
   transacoes: bruto.transacoes.map(paraTransacao),
   receitas: bruto.receitas.map(paraReceita),
   fixas: bruto.fixas.map(paraFixa),
+  abastecimentos: bruto.abastecimentos.map(paraAbastecimento),
   reserva: {
     meta: bruto.reservaConfig.length ? num(bruto.reservaConfig[0].meta) : 0,
     movimentos: bruto.reservaMovimentos.map(paraMovimento)
@@ -240,6 +255,7 @@ export function carregarDoCache(): ConjuntoDados {
     transacoes: lerCache('transacoes'),
     receitas: lerCache('receitas'),
     fixas: lerCache('contas_fixas'),
+    abastecimentos: lerCache('combustivel'),
     reservaMovimentos: lerCache('reserva_movimentos'),
     reservaConfig: lerCache('reserva_config'),
     casa,
@@ -255,13 +271,14 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
   if (erroCasa) throw new Error(erroCasa.message);
 
   const consulta = (tabela: Tabela) => cliente.from(tabela).select('*').order('criado_em', { ascending: true });
-  const [categorias, cartoes, transacoes, receitas, fixas, reservaMovimentos, reservaConfig, casas, membros, autorizacoes] =
+  const [categorias, cartoes, transacoes, receitas, fixas, abastecimentos, reservaMovimentos, reservaConfig, casas, membros, autorizacoes] =
     await Promise.all([
       consulta('categorias'),
       consulta('cartoes'),
       cliente.from('transacoes').select('*').order('data', { ascending: false }),
       cliente.from('receitas').select('*').order('data_prevista', { ascending: false }),
       consulta('contas_fixas'),
+      cliente.from('combustivel').select('*').order('data', { ascending: false }).order('km', { ascending: false }),
       cliente.from('reserva_movimentos').select('*').order('data', { ascending: false }),
       cliente.from('reserva_config').select('*').limit(1),
       cliente.from('casas').select('*').limit(1),
@@ -274,6 +291,7 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
     transacoes,
     receitas,
     fixas,
+    abastecimentos,
     reservaMovimentos,
     reservaConfig,
     casas,
@@ -288,6 +306,7 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
     transacoes: (transacoes.data || []) as Linha[],
     receitas: (receitas.data || []) as Linha[],
     fixas: (fixas.data || []) as Linha[],
+    abastecimentos: (abastecimentos.data || []) as Linha[],
     reservaMovimentos: (reservaMovimentos.data || []) as Linha[],
     reservaConfig: (reservaConfig.data || []) as Linha[],
     casa: ((casas.data || [])[0] as Linha | undefined) ?? null,
@@ -299,6 +318,7 @@ export async function carregarTudo(): Promise<ConjuntoDados> {
   gravarCache('transacoes', bruto.transacoes);
   gravarCache('receitas', bruto.receitas);
   gravarCache('contas_fixas', bruto.fixas);
+  gravarCache('combustivel', bruto.abastecimentos);
   gravarCache('reserva_movimentos', bruto.reservaMovimentos);
   gravarCache('reserva_config', bruto.reservaConfig);
   gravarCache('autorizacoes', bruto.autorizacoes);
@@ -484,6 +504,28 @@ export const atualizarTransacao = (id: string, t: Partial<Omit<Transacao, 'id'>>
 export const excluirTransacao = (id: string) => gravar('transacoes', 'delete', { id });
 
 export const excluirRegistro = (tabela: Tabela, id: string) => gravar(tabela, 'delete', { id });
+
+export const novoAbastecimento = (dados: Omit<Abastecimento, 'id'>) =>
+  gravar('combustivel', 'insert', {
+    id: crypto.randomUUID(),
+    data: dados.data,
+    km: dados.km,
+    litros: dados.litros,
+    valor: dados.valor,
+    posto: dados.posto ?? null,
+    observacoes: dados.observacoes ?? null
+  });
+
+export const atualizarAbastecimento = (id: string, dados: Partial<Omit<Abastecimento, 'id'>>) => {
+  const linha: Linha = { id };
+  if (dados.data !== undefined) linha.data = dados.data;
+  if (dados.km !== undefined) linha.km = dados.km;
+  if (dados.litros !== undefined) linha.litros = dados.litros;
+  if (dados.valor !== undefined) linha.valor = dados.valor;
+  if (dados.posto !== undefined) linha.posto = dados.posto;
+  if (dados.observacoes !== undefined) linha.observacoes = dados.observacoes;
+  return gravar('combustivel', 'update', linha);
+};
 
 export const atualizarReceita = (id: string, dados: Partial<Omit<Receita, 'id'>>) => {
   const linha: Linha = { id };

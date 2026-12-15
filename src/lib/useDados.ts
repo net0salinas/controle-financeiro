@@ -10,6 +10,7 @@ const VAZIO: ConjuntoDados = {
   transacoes: [],
   receitas: [],
   fixas: [],
+  abastecimentos: [],
   reserva: { meta: 0, movimentos: [] },
   casa: null,
   autorizacoes: []

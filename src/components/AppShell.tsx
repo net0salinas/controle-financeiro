@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import CartoesView from './CartoesView';
+import CombustivelView from './CombustivelView';
 import ConfigView from './ConfigView';
 import FixasView from './FixasView';
 import MercadoView from './MercadoView';
@@ -25,6 +26,7 @@ type Pagina =
   | 'fixas'
   | 'receitas'
   | 'reserva'
+  | 'combustivel'
   | 'relatorios'
   | 'config';
 
@@ -38,6 +40,7 @@ const MENU: { chave: Pagina; rotulo: string; icone: string }[] = [
   { chave: 'fixas', rotulo: 'Contas fixas', icone: '⌂' },
   { chave: 'receitas', rotulo: 'Entradas', icone: '↑' },
   { chave: 'reserva', rotulo: 'Reserva', icone: '◆' },
+  { chave: 'combustivel', rotulo: 'Combustível', icone: '⛽' },
   { chave: 'relatorios', rotulo: 'Relatórios', icone: '▤' },
   { chave: 'config', rotulo: 'Configurações', icone: '⚙' }
 ];
@@ -52,6 +55,7 @@ const TITULOS: Record<Pagina, { titulo: string; subtitulo: string }> = {
   fixas: { titulo: 'Contas fixas', subtitulo: 'Aluguel, condomínio, faculdade e contas recorrentes.' },
   receitas: { titulo: 'Entradas', subtitulo: 'Salário, vale, VA e outros recebimentos.' },
   reserva: { titulo: 'Reserva de emergência', subtitulo: 'Aportes, retiradas e evolução da meta.' },
+  combustivel: { titulo: 'Combustível', subtitulo: 'Km, litros, consumo e custo por km.' },
   relatorios: { titulo: 'Relatórios', subtitulo: 'Comparativo por categoria e evolução do ano.' },
   config: { titulo: 'Configurações', subtitulo: 'Conta, exportação de dados e conexão.' }
 };
@@ -155,6 +159,9 @@ export default function AppShell({ conta, onSair }: Props) {
           <ReceitasView dados={dados} souAdministrador={souAdministrador} />
         ) : null}
         {pagina === 'reserva' ? <ReservaView dados={dados} souAdministrador={souAdministrador} /> : null}
+        {pagina === 'combustivel' ? (
+          <CombustivelView dados={dados} souAdministrador={souAdministrador} />
+        ) : null}
         {pagina === 'relatorios' ? <RelatoriosView dados={dados} /> : null}
         {pagina === 'config' ? <ConfigView conta={conta} dados={dados} onSair={onSair} /> : null}
       </main>
