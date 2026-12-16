@@ -277,6 +277,10 @@ export default function TransacoesView({
               ...comum,
               data: dataParaISO(data),
               valor,
+              // Só a parcela atual herda a situacao escolhida (ex.: Pago hoje);
+              // as futuras nascem "A pagar" para dar a baixa no dia do vencimento.
+              status: numero === atual ? comum.status : 'pendente',
+              dataPagamento: numero === atual ? comum.dataPagamento : null,
               parcelaNumero: numero,
               parcelaTotal: parcelas,
               grupoParcela: grupo,
