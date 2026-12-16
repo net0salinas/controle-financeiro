@@ -269,17 +269,14 @@ export default function TransacoesView({
         } else {
           const atual = Math.min(Math.max(parcelaInicial, 1), parcelas);
           const grupo = crypto.randomUUID();
-          const base = Math.floor((valor / parcelas) * 100) / 100;
-          const resto = Math.round((valor - base * parcelas) * 100) / 100;
           const inicio = isoParaData(form.data);
           for (let numero = atual; numero <= parcelas; numero += 1) {
             const indice = numero - atual;
             const data = new Date(inicio.getFullYear(), inicio.getMonth() + indice, inicio.getDate());
-            const ultima = numero === parcelas;
             await novaTransacao({
               ...comum,
               data: dataParaISO(data),
-              valor: ultima ? Math.round((base + resto) * 100) / 100 : base,
+              valor,
               parcelaNumero: numero,
               parcelaTotal: parcelas,
               grupoParcela: grupo,
@@ -577,6 +574,8 @@ export default function TransacoesView({
                     <small className="anexo-info">
                       Serão criadas {totalParcelasForm - parcelaAtualForm + 1} parcela(s) (
                       {parcelaAtualForm} a {totalParcelasForm})
+                      {paraNumero(form.valor) > 0 ? ` de ${moeda(paraNumero(form.valor))} cada` : ''}.
+                      O valor informado é o de cada parcela.
                     </small>
                   ) : null}
                 </label>

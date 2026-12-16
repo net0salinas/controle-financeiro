@@ -68,8 +68,11 @@ O resultado fica em `out/`.
 
 Um formulário único: data, descrição, valor, categoria, forma de pagamento,
 situação (pago/a pagar), pessoa e parcelas. Ao informar **N parcelas**, o
-aplicativo cria as N transações, uma por mês, vinculadas pelo mesmo grupo — e
-mostra `2/6` na lista.
+aplicativo cria uma transação por mês, vinculadas pelo mesmo grupo — e mostra
+`2/6` na lista. O **valor informado é o de cada parcela** (por exemplo, R$ 100,00
+com 12 parcelas cria 12 lançamentos de R$ 100,00); em "Está na parcela" é
+possível começar o acompanhamento no meio da compra, criando apenas as parcelas
+restantes.
 
 A lista tem filtros de **mês e ano separados**, busca, situação, cartão e pessoa,
 além de **ordenação** por data, valor ou descrição. Cada linha pendente tem o

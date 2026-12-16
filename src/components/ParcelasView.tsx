@@ -19,7 +19,14 @@ type Grupo = {
   fim: string;
   cartao: string | null;
   linhas: Transacao[];
+  mensal: number;
 };
+
+// Quantidade de meses entre duas datas ISO (inclusivo), pela parte ano-mês.
+const mesesEntre = (inicio: string, fim: string): number =>
+  (Number(fim.slice(0, 4)) - Number(inicio.slice(0, 4))) * 12 +
+  (Number(fim.slice(5, 7)) - Number(inicio.slice(5, 7))) +
+  1;
 
 // "Compra - Parcela 8/10" e "Compra - 8/10" viram o mesmo título "Compra".
 const limparDescricao = (texto: string): string =>
@@ -57,7 +64,8 @@ export default function ParcelasView({ dados }: { dados: DadosApp }) {
           inicio: t.data,
           fim: t.data,
           cartao: t.cartaoId ? dados.cartoes.find((c) => c.id === t.cartaoId)?.nome ?? null : null,
-          linhas: []
+          linhas: [],
+          mensal: 0
         };
       atual.total += t.valor;
       if (t.status === 'pago') {
@@ -78,7 +86,8 @@ export default function ParcelasView({ dados }: { dados: DadosApp }) {
         ...g,
         linhas,
         titulo: limparDescricao(linhas[0]?.descricao ?? g.titulo),
-        restante: g.total - g.pago
+        restante: g.total - g.pago,
+        mensal: mesesEntre(g.inicio, g.fim) > 0 ? g.total / mesesEntre(g.inicio, g.fim) : 0
       };
     });
     return lista.sort((a, b) => b.restante - a.restante || a.fim.localeCompare(b.fim));
@@ -86,10 +95,7 @@ export default function ParcelasView({ dados }: { dados: DadosApp }) {
 
   const ativos = grupos.filter((g) => g.restante > 0);
   const totalRestante = ativos.reduce((soma, g) => soma + g.restante, 0);
-  const compromissoMensal = ativos.reduce(
-    (soma, g) => soma + (g.parcelas ? g.total / g.parcelas : 0),
-    0
-  );
+  const compromissoMensal = ativos.reduce((soma, g) => soma + g.mensal, 0);
   const proximoTermino = [...ativos].sort((a, b) => a.fim.localeCompare(b.fim))[0];
 
   const visiveis = grupos.filter((g) =>
