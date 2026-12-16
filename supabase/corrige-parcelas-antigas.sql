@@ -70,8 +70,15 @@ select
   g.registros,
   g.valor_atual_menor,
   g.valor_atual_maior,
-  round(g.valor_normal * (g.parcela_total - 1) + coalesce(g.valor_ultima, g.valor_normal), 2) as novo_valor,
-  case when g.valor_atual_menor = g.valor_atual_maior then 'confira: todas iguais' else 'ok' end as atencao,
+  case
+    when g.valor_normal is null then null
+    else round(g.valor_normal * (g.parcela_total - 1) + coalesce(g.valor_ultima, g.valor_normal), 2)
+  end as novo_valor,
+  case
+    when g.valor_normal is null then 'confira: so a ultima parcela existe (nao sera alterada)'
+    when g.valor_atual_menor = g.valor_atual_maior then 'confira: todas iguais'
+    else 'ok'
+  end as atencao,
   g.ultima_parcela,
   g.criado_ate
 from grupos g
@@ -103,6 +110,7 @@ order by g.criado_ate desc;
 --     and t.parcela_total > 1
 --     and t.criado_em < c.momento
 --   group by t.grupo_parcela
+--   having min(case when t.parcela_numero < t.parcela_total then t.valor end) is not null
 -- )
 -- update public.transacoes t
 -- set valor = round(g.valor_normal * (g.parcela_total - 1) + coalesce(g.valor_ultima, g.valor_normal), 2)
