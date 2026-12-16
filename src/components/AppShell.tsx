@@ -154,7 +154,7 @@ export default function AppShell({ conta, onSair }: Props) {
         {pagina === 'parcelas' ? <ParcelasView dados={dados} /> : null}
         {pagina === 'assinaturas' ? <AssinaturasView dados={dados} /> : null}
         {pagina === 'cartoes' ? <CartoesView dados={dados} /> : null}
-        {pagina === 'fixas' ? <FixasView dados={dados} /> : null}
+        {pagina === 'fixas' ? <FixasView dados={dados} souAdministrador={souAdministrador} /> : null}
         {pagina === 'receitas' ? (
           <ReceitasView dados={dados} souAdministrador={souAdministrador} />
         ) : null}
